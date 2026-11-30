@@ -29,6 +29,9 @@ from test_visionpro_session import FakeClock, make_frame
 
 def pose(cue):
     points = make_frame(0, 0).points.copy()
+    if cue == "m4_neutral":
+        points[2, 2] += np.linalg.norm(points[2, :2] - points[1, :2]) * np.tan(np.radians(6))
+        return points
     if cue == "thumb_abduct":
         # Distinct from the 45-degree elevation during the rotation gesture.
         # This proves each endpoint is taken from its own stage.
@@ -377,6 +380,50 @@ class CalibrationTest(unittest.TestCase):
                 self.assertEqual(session_main(["record","--avp-ip","mock","--mode","calibration",
                                                "--resume-calibration",str(pending),"--output",str(pending),"--overwrite"]),2)
                 stream.assert_not_called()
+
+    def test_recalibrated_m4_neutral_is_verified_and_rebuilt_from_recording(self):
+        with tempfile.TemporaryDirectory() as folder:
+            original, calibration, _, _ = self.capture(folder)
+            with np.load(original.path, allow_pickle=False) as archive:
+                values = {key: archive[key] for key in archive.files}
+            metadata = json.loads(values["metadata_json"].item())
+            metadata["calibration_complete"] = False
+            for segment in metadata["calibration_segments"]:
+                if segment["phase"] == "verify_neutral":
+                    segment["accepted"] = False
+            values["metadata_json"] = np.asarray(json.dumps(metadata))
+            pending = Path(folder) / "pending.npz"
+            np.savez_compressed(pending, **values)
+
+            clock = FakeClock()
+            operator = Operator(clock)
+            original_play = operator.play
+
+            def play_with_new_pose(cue):
+                original_play(cue)
+                if cue == "neutral":
+                    operator.cue = "m4_neutral"
+
+            output = Path(folder) / "recalibrated.npz"
+            mapping = Path(folder) / "mapping.json"
+            with patch.object(operator, "play", side_effect=play_with_new_pose), \
+                    patch("visionpro_session.VisionProHandStream", return_value=operator), \
+                    patch("visionpro_session.CalibrationVoice", return_value=operator), \
+                    patch("mh6_guided_calibration.time.monotonic", side_effect=clock.monotonic), \
+                    patch("mh6_guided_calibration.time.sleep", side_effect=clock.sleep), redirect_stdout(io.StringIO()):
+                status = session_main(["record", "--avp-ip", "mock", "--mode", "calibration",
+                                       "--resume-calibration", str(pending), "--recalibrate-m4-neutral",
+                                       "--output", str(output), "--mapping-output", str(mapping),
+                                       "--calibrate-seconds", ".3", "--calibration-hold-seconds", ".3",
+                                       "--calibration-move-seconds", ".2"])
+            self.assertEqual(status, 0)
+            self.assertEqual(operator.calls, ["neutral", "neutral", "complete"])
+            result = json.loads(mapping.read_text())
+            self.assertAlmostEqual(result["mapping"]["thumb_abduction_neutral_deg"], 6.)
+            self.assertEqual(calibration_from_session(output).to_dict(), result)
+            expected = calibration.to_dict()
+            expected["mapping"]["thumb_abduction_neutral_deg"] = result["mapping"]["thumb_abduction_neutral_deg"]
+            self.assertEqual(expected, result)
 
     def test_complete_and_incomplete_gesture_sources_cannot_be_resumed(self):
         with tempfile.TemporaryDirectory() as folder:

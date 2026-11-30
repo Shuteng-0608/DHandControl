@@ -178,6 +178,24 @@ def capture_window(stream, recorder, duration, rate, phase):
     return points, start_index, len(recorder.timestamps)
 
 
+def apply_m4_neutral(mapper, samples, endpoint_rounds):
+    key = "abduction:thumb"
+    neutral = metrics(samples)[key]
+    if neutral["spread"] > 2 * STABLE_FLOOR["abduction"]:
+        raise ValueError("M4 拇指自然位不稳定")
+    calibration = mapper.calibration
+    previous_deg = calibration.thumb_abduction_neutral_deg
+    endpoint_deg = calibration.thumb_abduction_endpoint_deg
+    new_deg = math.degrees(neutral["median"])
+    if (endpoint_deg - new_deg) * (endpoint_deg - previous_deg) <= 0:
+        raise ValueError("M4 新自然位必须与原偏转端点保持相同的运动方向")
+    # Recheck the original endpoint windows against the new zero and noise.
+    endpoint = apply_stage(mapper, "thumb_abduct", endpoint_rounds, {key: neutral})[key]
+    calibration.thumb_abduction_neutral_deg = new_deg
+    return {"previous_neutral_deg": previous_deg, "new_neutral_deg": new_deg,
+            "neutral_metrics": neutral, "endpoint_validation": endpoint}
+
+
 def finish_neutral_verification(stream, voice, mapper, recorder, *, rate, move_seconds, neutral_seconds):
     """Retry only the final natural pose, retaining successful gesture endpoints."""
     if recorder.metadata.get("calibration_protocol") in ("staged_v2", "staged_v3", "staged_v4") and not mapper.calibration.has_thumb_abduction_calibration:
@@ -281,7 +299,7 @@ def staged_endpoint_mapper(stream):
     metadata = stream.metadata
     phases = stages_for_protocol(metadata.get("calibration_protocol"))
     include_m4 = metadata["calibration_protocol"] != "staged_v1"
-    groups = {phase: [] for phase in (*phases, "verify_neutral")}
+    groups = {phase: [] for phase in (*phases, "m4_neutral", "verify_neutral")}
     previous_end = 0
     for segment in metadata.get("calibration_segments", []):
         if not segment.get("accepted"): continue
@@ -300,6 +318,12 @@ def staged_endpoint_mapper(stream):
         result = apply_stage(mapper, phase, groups[phase], neutral, include_m4=include_m4,
                              combine_thumb=metadata["calibration_protocol"] == "staged_v3")
         if phase == "neutral": neutral = result
+    if groups["m4_neutral"]:
+        if not mapper.calibration.has_thumb_abduction_calibration:
+            raise ValueError("M4 neutral recalibration requires an accepted M4 endpoint")
+        endpoint_rounds = groups["thumb_rotate" if metadata["calibration_protocol"] == "staged_v3" else "thumb_abduct"]
+        for samples in groups["m4_neutral"]:
+            apply_m4_neutral(mapper, samples, endpoint_rounds)
     mapper.calibration.validate()
     return mapper, groups
 
@@ -325,8 +349,8 @@ def load_pending_calibration(path):
 
 
 def resume_neutral_verification(stream, voice, source, recorder, *, rate, move_seconds,
-                               neutral_seconds, connect_timeout=15.):
-    mapper, _ = staged_endpoint_mapper(source)
+                               neutral_seconds, connect_timeout=15., recalibrate_m4_neutral=False):
+    mapper, groups = staged_endpoint_mapper(source)
     previous_metadata = copy.deepcopy(source.metadata)
     new_context = copy.deepcopy(recorder.metadata)
     recorder.metadata.update(previous_metadata)
@@ -366,7 +390,32 @@ def resume_neutral_verification(stream, voice, source, recorder, *, rate, move_s
         if time.monotonic() >= deadline:
             raise RuntimeError("no valid hand frame received before --connect-timeout")
         time.sleep(1/rate)
-    print("已恢复通过的标定端点，只补做返回自然位验证。", flush=True)
+    if recalibrate_m4_neutral:
+        print("已恢复通过的动作端点。请用平时遥操作的放松姿势重采 M4 自然位。", flush=True)
+        endpoint_phase = "thumb_rotate" if source.metadata["calibration_protocol"] == "staged_v3" else "thumb_abduct"
+        next_attempt = 1 + max((s["attempt"] for s in segments if s["phase"] == "m4_neutral"), default=0)
+        for attempt in range(next_attempt, next_attempt + 2):
+            voice.play("neutral")
+            capture_window(stream, recorder, move_seconds, rate, "transition")
+            print("[m4_neutral] 保持拇指自然放松，采样中…", flush=True)
+            data, first, last = capture_window(stream, recorder, neutral_seconds, rate, "m4_neutral")
+            segment = {"phase": "m4_neutral", "round": 1, "attempt": attempt,
+                       "start": first, "end": last, "accepted": False}
+            segments.append(segment)
+            try:
+                result = apply_m4_neutral(mapper, data, groups[endpoint_phase])
+            except ValueError as exc:
+                report["attempt_errors"].append({"phase": "m4_neutral", "attempt": attempt, "error": str(exc)})
+                if attempt != next_attempt:
+                    raise
+                print(f"[m4_neutral] {exc}，请重新放松后保持。", flush=True)
+                continue
+            segment["accepted"] = True
+            report.setdefault("m4_neutral_recalibrations", []).append(result)
+            print(f"M4 新自然位：{result['new_neutral_deg']:.2f}°。请轻抬拇指，再放松回这个姿势以复验。", flush=True)
+            break
+    else:
+        print("已恢复通过的标定端点，只补做返回自然位验证。", flush=True)
     finish_neutral_verification(stream, voice, mapper, recorder, rate=rate,
                                 move_seconds=move_seconds, neutral_seconds=neutral_seconds)
     return mapper.calibration, report

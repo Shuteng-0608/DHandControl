@@ -13,7 +13,7 @@
 M1/M2/M3/M4 为 `[247,500,500,200]`，F1～F5 均为 20。
 `--confirm-initial-position` 是操作者的人工确认，不会读取实际位置，也不会自动回初始位。
 限位及全部 `max_position_step` 必须填写；任意缺失会在 AVP、串口初始化前报错。
-使用包含 M4 人手端点的正式标定文件，不支持默认人手端点或实机回放。
+实时遥操作使用包含 M4 人手端点的正式标定文件。已有指令日志可通过下文的独立入口回放。
 
 关闭占用同一串口的测试脚本和串口监视器。在 `mh6` 环境由操作者运行：
 
@@ -59,6 +59,20 @@ Ctrl+C 只结束主机发送并关闭连接，已经下发的运动可能继续�
 当前默认 `workspace_profile=closing_only`，人手零意图生成机构角 `[0,0,0]`，
 由原 Solver 返回伸开位置 `[247,500,500]`。生成工作空间时就约束闭合侧与 plus 分支，
 不裁剪或重新缩放三路电机。细节和刚才实机日志的离线重算见 [向内工作空间](mh6_inward_workspace.md)。
+
+## 实机回放已保存的指令
+
+`mh6_replay_command_log.py` 直接读取成功写入的逐帧 JSONL。默认在终端预览，`--check-only` 只检查整段数据。
+开启实机回放使用与遥操作相同的启动确认。打开串口前检查日志的完整性、固定分支、九路范围以及逐帧位置增量，第一帧以当前配置的 `initial_position` 为参考。
+
+```bash
+python /home/stw/DHandControl/DHandControl/scripts/mh6_replay_command_log.py \
+  '/home/stw/DHandControl/results/hardware_send_only/新权重握拳_20261125_151152_466713.jsonl' \
+  --port /dev/ttyUSB0 --control-transport atomic_oneway \
+  --enable-hardware --no-feedback --confirm-initial-position
+```
+
+回放按录制的帧间隔发送同样的九路整数位置和舵机运动时间。实际发送慢于录制时序时顺延后续帧。首次发送失败后立即结束。完成或 Ctrl+C 后关闭连接，已下发的动作可能继续完成。
 
 ## 本次人手标定核验
 

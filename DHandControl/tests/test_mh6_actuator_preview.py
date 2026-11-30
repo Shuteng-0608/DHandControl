@@ -316,9 +316,11 @@ class EntryPointTest(unittest.TestCase):
                                        "--hardware-config",str(config),"--filter-tau","0","--debug-log",str(log)]),0)
             rows = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertEqual(len(rows),3)
+            self.assertEqual(rows[0]["runtime_config"]["m4_gain"], 1.5)
             for row in rows:
                 self.assertEqual(row["packet_preview"]["palm_ids"],[1,2,3,4])
-                self.assertEqual(row["packet_preview"]["palm_positions"][-1],600)
+                self.assertEqual(row["packet_preview"]["palm_positions"][-1],650)
+                self.assertEqual(row["control"]["m4_mapping"]["effective_normalized"], .75)
                 self.assertEqual(row["control"]["fixed_branch"],"plus_acos")
                 self.assertEqual(row["control"]["palm"]["reason"],None)
                 self.assertEqual(len(row["control"]["positions"]),9)

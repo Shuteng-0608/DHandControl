@@ -15,7 +15,7 @@ from mh6_mapping import MappingCalibration, MH6HandMapper
 from mh6_intent_fusion import ThumbParticipationFusion, DEFAULT_INTENT_FUSION_PATH
 from mh6_guided_calibration import apply_stage
 from mh6_hand_session import HandSessionRecorder
-from mh6_teleop_run import main, parse_args
+from mh6_teleop_run import load_intent_fusion, main, parse_args
 from visionpro_stream import VisionProHandFrame
 from test_mh6_guided_calibration import pose
 
@@ -37,10 +37,11 @@ class ThumbParticipationTest(unittest.TestCase):
         self.assertEqual(profile.participation(1,1),1.)
         self.assertEqual(profile.participation(-1,-1),0.)
         self.assertEqual(ThumbParticipationFusion.load().to_dict()["vertical_thumb_gain"],.1)
-        for values in ({"thumb_rotation_weight":-1},{"vertical_thumb_gain":2},
+        for values in ({"thumb_rotation_weight":-1},{"vertical_thumb_gain":-2},
                        {"lateral_thumb_gain":float("nan")},{"thumb_abduction_weight":True},
                        {"thumb_rotation_weight":0,"thumb_abduction_weight":0},
-                       {"vertical_opposition_gain":0.}, {"lateral_power_gain":.1}):
+                       {"vertical_power_gain":0.,"vertical_opposition_gain":0.,"vertical_thumb_gain":0.},
+                       {"lateral_power_gain":1e308,"lateral_opposition_gain":1e308}):
             with self.assertRaises(ValueError): ThumbParticipationFusion(**values)
         with self.assertRaisesRegex(ValueError,"M4 calibration"):
             profile.participation(.5,None)
@@ -92,6 +93,51 @@ class ThumbParticipationTest(unittest.TestCase):
         self.assertAlmostEqual(out["lateral_before_clip"],1.)
         self.assertAlmostEqual(out["vertical_from_opposition"],.1)
         self.assertEqual(out["thumb_rotation_command"],.7)
+
+    def test_cli_weights_are_percentage_points_and_can_sum_to_more_than_100(self):
+        intent = dict(power_grasp=.9, opposition_cross=.9, thumb_participation=.9)
+        calibration = MappingCalibration()
+        profile = load_intent_fusion(parse_args([
+            "--vertical-intent-weights", "30", "48", "42",
+            "--lateral-intent-weights", "0", "95", "5",
+        ]))
+        self.assertEqual((profile.vertical_power_gain, profile.vertical_opposition_gain,
+                          profile.vertical_thumb_gain), (.30, .48, .42))
+        out = profile.commands(intent, .7, calibration)
+        self.assertAlmostEqual(out["vertical_before_clip"], 1.08)
+        self.assertEqual(out["vertical"], 1.)
+        self.assertAlmostEqual(out["lateral"], .9)
+        self.assertEqual(out["thumb_rotation_command"], .7)
+
+        profile = load_intent_fusion(parse_args(["--lateral-intent-weights", "0", "115", "5"]))
+        out = profile.commands(intent, .7, calibration)
+        self.assertAlmostEqual(out["lateral_before_clip"], 1.08)
+        self.assertEqual(out["lateral"], 1.)
+        self.assertAlmostEqual(out["vertical"], .9)
+
+    def test_axis_gains_independently_scale_overrides_and_default_weights_before_clip(self):
+        intent = dict(power_grasp=1., opposition_cross=1., thumb_participation=1.)
+        calibration = MappingCalibration()
+        profile = load_intent_fusion(parse_args([
+            "--vertical-intent-weights", "30", "48", "42",
+            "--lateral-intent-weights", "0", "115", "5",
+            "--vertical-intent-gain", "1.5",
+            "--lateral-intent-gain", "0.2",
+        ]))
+        out = profile.commands(intent, .7, calibration)
+        self.assertAlmostEqual(out["vertical_before_clip"], 1.8)
+        self.assertEqual(out["vertical"], 1.)
+        self.assertAlmostEqual(out["lateral_before_clip"], .24)
+        self.assertAlmostEqual(out["lateral"], .24)
+        self.assertEqual(out["thumb_rotation_command"], .7)
+
+        profile = load_intent_fusion(parse_args(["--lateral-intent-gain", "0.2"]))
+        self.assertAlmostEqual(profile.commands(intent, .7, calibration)["lateral"], .2)
+
+        profile = load_intent_fusion(parse_args(["--vertical-intent-gain", "0.4"]))
+        out = profile.commands(intent, .7, calibration)
+        self.assertAlmostEqual(out["vertical"], .4)
+        self.assertAlmostEqual(out["lateral"], 1.)
 
     def test_old_mapping_gains_do_not_override_fusion_and_inputs_are_bounded(self):
         calibration=MappingCalibration(vertical_power_gain=.75,lateral_power_gain=.2,lateral_opposition_gain=.4)

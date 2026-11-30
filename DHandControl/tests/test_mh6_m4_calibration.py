@@ -238,7 +238,8 @@ class M4CalibrationTest(unittest.TestCase):
             recorder.save()
             with redirect_stdout(io.StringIO()),patch("mh6_teleop_run.HardwareSender",side_effect=AssertionError("hardware")):
                 self.assertEqual(teleop_main(["--replay-session",str(session),"--mapping-calibration",str(mapping),
-                    "--hardware-config",str(hardware),"--replay-no-wait","--filter-tau","0","--debug-log",str(log)]),0)
+                    "--hardware-config",str(hardware),"--replay-no-wait","--filter-tau","0",
+                    "--m4-gain","1.0","--debug-log",str(log)]),0)
             rows = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertEqual([r["control"]["positions"]["M4"] for r in rows],[500,600,700])
             self.assertTrue(all(r["control"]["m4_mapping"]["calibrated"] for r in rows))

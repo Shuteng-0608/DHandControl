@@ -33,10 +33,10 @@ class ThumbParticipationFusion:
         if not math.isfinite(weight_sum) or weight_sum <= 0:
             raise ValueError("thumb participation weights must have a positive sum")
         for axis in ("vertical", "lateral"):
-            gains = [getattr(self, f"{axis}_{source}_gain")
-                     for source in ("power", "opposition", "thumb")]
-            if not math.isclose(sum(gains), 1., rel_tol=0., abs_tol=1e-9):
-                raise ValueError(f"{axis} intent gains must sum to 1")
+            gain_sum = sum(getattr(self, f"{axis}_{source}_gain")
+                           for source in ("power", "opposition", "thumb"))
+            if not math.isfinite(gain_sum) or gain_sum <= 0:
+                raise ValueError(f"{axis} intent gains must have a finite positive sum")
 
     @classmethod
     def load(cls,path=DEFAULT_INTENT_FUSION_PATH):

@@ -75,7 +75,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     record.add_argument("--overwrite", action="store_true", help="Replace an existing recording")
     record.add_argument("--mapping-output", help="Also save staged human mapping JSON and a quality report.")
-    record.add_argument("--resume-calibration", help="Pending staged NPZ whose gesture stages passed; capture only final neutral verification into a new output file.")
+    record.add_argument("--resume-calibration", help="Resume a pending staged NPZ whose gesture stages passed; save to a new recording.")
+    record.add_argument("--recalibrate-m4-neutral", action="store_true",
+                        help="With --resume-calibration, recapture only the human M4 neutral angle before verifying.")
     add_voice_arguments(record)
     add_guided_arguments(record)
 
@@ -184,10 +186,14 @@ def record_session(args: argparse.Namespace) -> int:
     try:
         voice = None
         resume_source = None
+        if args.recalibrate_m4_neutral and not args.resume_calibration:
+            raise ValueError("--recalibrate-m4-neutral requires --resume-calibration")
         if args.resume_calibration:
             if not staged:
                 raise ValueError("--resume-calibration requires staged calibration/full recording")
             resume_source = load_pending_calibration(args.resume_calibration)
+            if args.recalibrate_m4_neutral and resume_source.metadata["calibration_protocol"] == "staged_v1":
+                raise ValueError("--recalibrate-m4-neutral requires a saved M4 endpoint")
             if resume_source.path.resolve() == path.resolve():
                 raise ValueError("resume output must differ from the source recording")
         if args.mapping_output:
@@ -235,6 +241,7 @@ def record_session(args: argparse.Namespace) -> int:
                     neutral_seconds=args.calibrate_seconds,
                     move_seconds=args.calibration_move_seconds,
                     connect_timeout=args.connect_timeout,
+                    recalibrate_m4_neutral=args.recalibrate_m4_neutral,
                 )
             else:
                 calibration, report = run_guided_calibration(

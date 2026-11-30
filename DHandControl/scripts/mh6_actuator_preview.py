@@ -16,8 +16,14 @@ def finite(value):
 
 
 class NineChannelPreview:
-    def __init__(self, config):
+    def __init__(self, config, *, finger_bend_gain=1.0, m4_gain=1.0):
+        if not finite(finger_bend_gain) or finger_bend_gain < 0.0:
+            raise ValueError("finger_bend_gain must be finite and nonnegative")
+        if not finite(m4_gain) or m4_gain < 0.0:
+            raise ValueError("m4_gain must be finite and nonnegative")
         self.config = config
+        self.finger_bend_gain = finger_bend_gain
+        self.m4_gain = m4_gain
         # These are explicitly user-specified *simulation* starting references.
         # They must not be treated as measured actual positions in future hardware code.
         self.previous = {name: config.actuators[name]["initial_position"] for name in CHANNELS}
@@ -61,11 +67,12 @@ class NineChannelPreview:
         channels = {}
         for name, key in zip(FINGERS, FINGER_KEYS):
             value = result["low_dim"].get(key)
+            normalized = min(max(value * self.finger_bend_gain, 0.0), 1.0) if finite(value) else None
             spec = self.config.actuators[name]
             a, b = spec["open_position"], spec["closed_position"]
-            requested = a + min(max(value, 0), 1)*(b-a) if finite(value) and a is not None and b is not None else None
+            requested = a + normalized * (b - a) if normalized is not None and a is not None and b is not None else None
             channels[name] = self._axis(name, requested, limit_step=True)
-            channels[name]["normalized_input"] = min(max(value, 0), 1) if finite(value) else None
+            channels[name]["normalized_input"] = normalized
 
         candidates = solver_result["candidates"]
         ids = solver_result["candidate_branch_ids"]
@@ -108,9 +115,11 @@ class NineChannelPreview:
         m4_calibrated = mapping.get("calibrated") is True
         if not m4_calibrated or not finite(normalized) or not 0 <= normalized <= 1 or raw_deg is None:
             normalized = None
+        effective_normalized = min(self.m4_gain * normalized, 1.0) if normalized is not None else None
         spec = self.config.actuators["M4"]
         start, end = spec["neutral_position"], spec["endpoint_position"]
-        requested = start + normalized*(end-start) if normalized is not None and start is not None and end is not None else None
+        requested = (start + effective_normalized * (end - start)
+                     if effective_normalized is not None and start is not None and end is not None else None)
         missing_mapping = [] if m4_calibrated else ["mapping.thumb_abduction_neutral_deg", "mapping.thumb_abduction_endpoint_deg"]
         channels["M4"] = self._axis("M4", requested, missing=missing_mapping, limit_step=True)
         return {"mode": "offline_nine_channel", "hardware_enabled": False,
@@ -126,7 +135,8 @@ class NineChannelPreview:
                                "human_neutral_deg": mapping.get("human_neutral_deg"),
                                "human_endpoint_deg": mapping.get("human_endpoint_deg"),
                                "calibrated": m4_calibrated,
-                               "normalized": normalized, "requested_position": requested}}
+                               "normalized": normalized, "effective_normalized": effective_normalized,
+                               "requested_position": requested}}
 
     def commit_preview(self, proposal):
         """Advance simulated history only, after the caller records the preview.

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import copy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 import json
 import math
@@ -72,6 +72,22 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="Intent policy: thumb participation replaces tripod on this branch; legacy is for offline comparison.")
     parser.add_argument("--intent-fusion-config", default=str(DEFAULT_INTENT_FUSION_PATH),
                         help="Thumb blend weights and independent vertical/lateral gains.")
+    parser.add_argument("--vertical-intent-weights", type=float, nargs=3,
+                        metavar=("GRASP", "OPPOSITION", "THUMB"),
+                        help="Distal transverse weights in percentage points. Each value is divided by 100; the total may exceed 100.")
+    parser.add_argument("--lateral-intent-weights", type=float, nargs=3,
+                        metavar=("GRASP", "OPPOSITION", "THUMB"),
+                        help="Longitudinal weights in percentage points. Each value is divided by 100; the total may exceed 100.")
+    parser.add_argument("--vertical-intent-gain", type=float, default=1.0,
+                        help="Scale the distal transverse weighted sum before clipping to [0,1] (default: %(default)s).")
+    parser.add_argument("--lateral-intent-gain", type=float, default=1.0,
+                        help="Scale the longitudinal weighted sum before clipping to [0,1] (default: %(default)s).")
+    parser.add_argument("--solver-thumb-gain", type=float, default=1.5,
+                        help="Scale the oblique thumb input before the Solver, with clipping to [0,1] (default: %(default)s).")
+    parser.add_argument("--finger-bend-gain", type=float, default=1.2,
+                        help="Scale all five filtered finger bends before motor conversion, with clipping to [0,1] (default: %(default)s).")
+    parser.add_argument("--m4-gain", type=float, default=1.5,
+                        help="Scale filtered thumb elevation before M4 position conversion, with clipping to [0,1] (default: %(default)s).")
     parser.add_argument("--calibrate-seconds", type=float, default=3.0)
     parser.add_argument(
         "--range-calibrate-seconds",
@@ -776,6 +792,35 @@ def print_palm_control_preview(preview) -> None:
     )
 
 
+def load_intent_fusion(args: argparse.Namespace) -> Optional[ThumbParticipationFusion]:
+    axis_options = (
+        ("vertical", args.vertical_intent_weights, args.vertical_intent_gain),
+        ("lateral", args.lateral_intent_weights, args.lateral_intent_gain),
+    )
+    for axis, _, gain in axis_options:
+        if not math.isfinite(gain) or gain <= 0:
+            raise ValueError(f"--{axis}-intent-gain must be finite and positive")
+    if args.intent_fusion == "legacy":
+        if any(weights is not None or gain != 1.0 for _, weights, gain in axis_options):
+            raise ValueError("intent weight and gain overrides require --intent-fusion thumb_participation")
+        return None
+
+    fusion = ThumbParticipationFusion.load(args.intent_fusion_config)
+    overrides = {}
+    for axis, weights, gain in axis_options:
+        if weights is None and gain == 1.0:
+            continue
+        if weights is not None and (
+            any(not math.isfinite(weight) or weight < 0 for weight in weights) or max(weights) == 0
+        ):
+            raise ValueError(f"--{axis}-intent-weights needs three finite nonnegative values, at least one positive")
+        for index, source in enumerate(("power", "opposition", "thumb")):
+            field = f"{axis}_{source}_gain"
+            coefficient = getattr(fusion, field) if weights is None else weights[index] / 100.0
+            overrides[field] = gain * coefficient
+    return replace(fusion, **overrides) if overrides else fusion
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
 
@@ -788,6 +833,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     if not math.isfinite(args.rate) or args.rate <= 0.0:
         print("ERROR: --rate must be greater than 0")
+        return 2
+    if not math.isfinite(args.solver_thumb_gain) or args.solver_thumb_gain < 0.0:
+        print("ERROR: --solver-thumb-gain must be finite and nonnegative")
+        return 2
+    if not math.isfinite(args.finger_bend_gain) or args.finger_bend_gain < 0.0:
+        print("ERROR: --finger-bend-gain must be finite and nonnegative")
+        return 2
+    if not math.isfinite(args.m4_gain) or args.m4_gain < 0.0:
+        print("ERROR: --m4-gain must be finite and nonnegative")
         return 2
     if any(not math.isfinite(x) or x <= 0 for x in (args.feedback_rate,args.serial_timeout)):
         print("ERROR: --feedback-rate and --serial-timeout must be positive and finite")
@@ -855,7 +909,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     try:
-        intent_fusion = ThumbParticipationFusion.load(args.intent_fusion_config) if args.intent_fusion == "thumb_participation" else None
+        intent_fusion = load_intent_fusion(args)
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: invalid intent fusion weights: {exc}")
+        return 2
+
+    if intent_fusion is not None:
+        print_progress(
+            "Effective palm intent weights (grasp, opposition, thumb participation): "
+            f"vertical=({intent_fusion.vertical_power_gain:.6g}, "
+            f"{intent_fusion.vertical_opposition_gain:.6g}, {intent_fusion.vertical_thumb_gain:.6g}); "
+            f"lateral=({intent_fusion.lateral_power_gain:.6g}, "
+            f"{intent_fusion.lateral_opposition_gain:.6g}, {intent_fusion.lateral_thumb_gain:.6g})"
+        )
+
+    try:
         if args.mapping_calibration:
             fixed_calibration = MappingCalibration.load_json(args.mapping_calibration)
         elif args.calibration_session:
@@ -968,12 +1036,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "filter_tau_seconds": args.filter_tau, "serial_timeout_seconds": args.serial_timeout,
             "intent_fusion": args.intent_fusion,
             "intent_fusion_parameters": intent_fusion.to_dict() if intent_fusion is not None else None,
+            "vertical_intent_gain": args.vertical_intent_gain,
+            "lateral_intent_gain": args.lateral_intent_gain,
+            "solver_thumb_gain": args.solver_thumb_gain,
+            "finger_bend_gain": args.finger_bend_gain,
+            "m4_gain": args.m4_gain,
         }) if args.debug_log and not args.solver_only else None
     )
     mapper = MH6HandMapper(fixed_calibration,intent_fusion=intent_fusion)
     period = 1.0 / args.rate
     playback_period = period / float(getattr(stream, "speed", 1.0))
-    actuator_preview = None if args.solver_only else NineChannelPreview(hardware_config)
+    actuator_preview = (None if args.solver_only else
+                        NineChannelPreview(hardware_config, finger_bend_gain=args.finger_bend_gain,
+                                           m4_gain=args.m4_gain))
     next_print = 0.0
     command_filter = (
         CommandLowPassFilter(
@@ -1117,6 +1192,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 "human_mapping_calibration": mapper.calibration.to_dict(),
                 "intent_fusion": args.intent_fusion,
                 "intent_fusion_parameters": intent_fusion.to_dict() if intent_fusion is not None else None,
+                "vertical_intent_gain": args.vertical_intent_gain,
+                "lateral_intent_gain": args.lateral_intent_gain,
+                "solver_thumb_gain": args.solver_thumb_gain,
                 "palm_motion_range": mapper.palm_motion_range,
                 "hardware_config": hardware_config.to_dict(),
                 "motor_limits": palm_solver.motor_limits,
@@ -1137,6 +1215,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else:
             print_progress("Entering mapping loop. Press Ctrl-C to stop.")
         print_progress("NOTE: palm commands use 0=natural to 1=inward; outward motion holds at zero.")
+        print_progress(f"Solver oblique thumb gain: {args.solver_thumb_gain:g}")
+        print_progress(f"Finger bend gain: {args.finger_bend_gain:g}")
+        print_progress(f"M4 abduction gain: {args.m4_gain:g}")
         if args.record_session:
             print_progress(f"Recording raw hand session to: {args.record_session}")
         if args.replay_session:
@@ -1161,14 +1242,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     if command_filter is not None
                     else raw_result
                 )
+                palm = output_result["palm_command"]
+                solver_thumb = min(1.0, max(0.0, args.solver_thumb_gain * palm["thumb_rotation_command"]))
                 if solver_test_recorder is not None:
-                    solver_observation = evaluate_palm_solver(output_result, palm_solver)
+                    solver_input = {**output_result, "palm_command": {**palm, "thumb_rotation_command": solver_thumb}}
+                    solver_observation = evaluate_palm_solver(solver_input, palm_solver)
                     solver_test_recorder.write(frame.timestamp, raw_result, solver_observation)
                 else:
-                    palm = output_result["palm_command"]
                     solver_result = palm_solver.solve_motor_from_teleop(
                         vertical=palm["vertical"], lateral=palm["lateral"],
-                        thumb_rotation_command=palm["thumb_rotation_command"])
+                        thumb_rotation_command=solver_thumb)
                     proposal, execution, feedback = actuator_io.cycle(output_result, solver_result)
                     if debug_logger is not None:
                         debug_logger.write_actuators(frame.timestamp, raw_result, solver_result,

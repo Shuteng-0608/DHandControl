@@ -23,20 +23,25 @@ class MemoryClient:
         self.writes.append((address,value))
         self.registers[address] = value
         if address == 0:
-            kind = self.registers.get(1,0)
-            self.registers[5] = {1:0xA0 if kind == 0 else 0xB0,
-                                2:0xC0 if kind == 0 else 0xD0,4:0x90,7:0x93,8:0x94}[value]
-            if value == 7:
-                values = [self.registers[2],1,20,20,30,100,0,0,0,0,0,1]
-                self.registers.update({60+i:x for i,x in enumerate(values)})
-            if value == 8:
-                values = [self.registers[2],1,400,30,7400,0,1,1]
-                self.registers.update({72+i:x for i,x in enumerate(values)})
+            self.execute(value)
         return SimpleNamespace(isError=lambda:False)
+
+    def execute(self, value):
+        kind = self.registers.get(1,0)
+        self.registers[5] = {1:0xA0 if kind == 0 else 0xB0,
+                            2:0xC0 if kind == 0 else 0xD0,4:0x90,7:0x93,8:0x94}[value]
+        if value == 7:
+            values = [self.registers[2],1,20,20,30,100,0,0,0,0,0,1]
+            self.registers.update({60+i:x for i,x in enumerate(values)})
+        if value == 8:
+            values = [self.registers[2],1,400,30,7400,0,1,1]
+            self.registers.update({72+i:x for i,x in enumerate(values)})
 
     def write_registers(self,address,values,**kwargs):
         self.writes.append((address,list(values)))
         self.registers.update({address+i:x for i,x in enumerate(values)})
+        if address == 0:
+            self.execute(values[0])
         return SimpleNamespace(isError=lambda:False)
 
     def read_holding_registers(self,address,count,**kwargs):
@@ -210,7 +215,7 @@ class DriverConfigTest(unittest.TestCase):
         driver = hand(enabled=False)
         self.assertTrue(driver.read_finger_status(1)["query_ok"])
         self.assertTrue(driver.read_palm_status(4)["query_ok"])
-        self.assertEqual([value for address,value in driver.client.writes if address == 0],[7,8])
+        self.assertEqual(driver.client.writes, [(0, [7, 0, 1]), (0, [8, 1, 4])])
 
 
 if __name__ == "__main__": unittest.main()

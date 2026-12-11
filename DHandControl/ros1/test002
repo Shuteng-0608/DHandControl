@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""依次执行两个右臂 dmvj 点位，关节角单位为度。"""
+
+import sys
+
+import rospy
+
+from hand_arm_sequence import HandArm
+
+
+def run_test(robot):
+    robot.dmvj(
+        [-22.9512719852, -2.8922311271, 4.3534657724, 83.2755988090,
+         -84.0924128595, -6.4525122155, -26.9355331475],
+        vel=0.2, acc=0.1, jerk=1.0,
+    )
+    robot.dmvj(
+        [-6.7073966237, -3.3152201034, 6.5947580103, 72.7495691173,
+         -89.9208713507, -25.7485201694, -19.7394591791],
+        vel=0.2, acc=0.1, jerk=1.0,
+    )
+
+
+if __name__ == "__main__":
+    rospy.init_node("test002")
+    try:
+        run_test(HandArm())
+        rospy.loginfo("test002：两个右臂运动计划均已完成。")
+    except rospy.ROSInterruptException:
+        pass
+    except (rospy.ROSException, rospy.ServiceException) as error:
+        rospy.logerr("test002：%s", error)
+        sys.exit(1)

@@ -18,6 +18,7 @@ from mh6_hardware_config import HardwareConfig
 from mh6_mapping import MappingCalibration
 from mh6_teleop_run import HardwareSender, main
 from test_mh6_actuator_preview import configured, result, roots
+from test_mh6_actuator_io import Clock, feedback
 
 
 class SendOnlyTest(unittest.TestCase):
@@ -116,6 +117,84 @@ class SendOnlyTest(unittest.TestCase):
             self.assertTrue(row["execution"]["write_acknowledged"])
             self.assertTrue(row["control"]["hardware_enabled"])
             self.assertFalse(row["feedback"]["enabled"])
+
+    def test_live_targets_and_sparse_timestamped_feedback_share_one_log(self):
+        for rate in (90, 50):
+            with self.subTest(rate=rate), tempfile.TemporaryDirectory() as folder:
+                mapping, config, log = [Path(folder)/n for n in ("mapping.json", "config.json", "run.jsonl")]
+                MappingCalibration(thumb_abduction_neutral_deg=10,
+                                   thumb_abduction_endpoint_deg=40).save_json(str(mapping))
+                config.write_text(json.dumps(configured()))
+                clock = Clock()
+                events = []
+                def read(channel, i):
+                    self.assertEqual(events[-1], "send")
+                    events.append(channel + str(i))
+                    if channel == "F" and i == 2:
+                        clock.advance(.15)
+                        raise TimeoutError("read timed out")
+                    clock.advance(.025)
+                    return feedback(i, finger=channel == "F", current_position=234)
+
+                def send(packet):
+                    events.append("send")
+                    clock.advance(.002)
+                    return True
+
+                driver = SimpleNamespace(last_move_result={"status":"HOST_WRITTEN_UNCONFIRMED"},
+                    read_finger_status=lambda i:read("F", i), read_palm_status=lambda i:read("M", i))
+                sender = SimpleNamespace(hand=driver, start=Mock(), stop=Mock(), send=send,
+                                         control_transport="atomic_oneway")
+                def next_frame():
+                    if clock() >= 101.55:
+                        raise KeyboardInterrupt
+                    return SimpleNamespace(points=np.zeros((27,3)), timestamp=clock())
+                stream = SimpleNamespace(start=Mock(), stop=Mock(), get_latest_frame=next_frame)
+                mapped = result(curl=.5)
+                mapped["palm_command"] = {"vertical":0., "lateral":0., "thumb_rotation_command":0.}
+                with patch("mh6_teleop_run.VisionProHandStream", return_value=stream), \
+                        patch("mh6_teleop_run.HardwareSender", return_value=sender), \
+                        patch("mh6_teleop_run.time.monotonic", clock), \
+                        patch("mh6_teleop_run.time.sleep", clock.advance), \
+                        patch("mh6_teleop_run.ActuatorIO", side_effect=lambda *a, **kw:ActuatorIO(*a, clock=clock, **kw)), \
+                        patch("mh6_teleop_run.MH6HandMapper.step", return_value=mapped), \
+                        patch("mh6_teleop_run.PalmSolverAdapter.solve_motor_from_teleop", return_value=roots()), \
+                        patch("mh6_teleop_run.print_mapping_line"), redirect_stdout(io.StringIO()):
+                    status = main(["--enable-hardware", "--record-feedback", "--confirm-initial-position",
+                                   *(["--lock-palm"] if rate == 90 else []),
+                                   "--control-transport", "atomic_oneway", "--rate", str(rate),
+                                   "--mapping-calibration", str(mapping), "--hardware-config", str(config),
+                                   "--filter-tau", "0", "--debug-log", str(log)])
+                self.assertEqual(status, 0)
+                rows = [json.loads(line) for line in log.read_text().splitlines()]
+                self.assertEqual(len(rows), events.count("send"))
+                self.assertEqual(rows[0]["runtime_config"]["feedback_rate_hz"], 10.)
+                self.assertEqual(rows[0]["runtime_config"]["lock_palm"], rate == 90)
+                samples = []
+                for row in rows:
+                    cmd = row["execution"]
+                    self.assertEqual(cmd["status"], "HOST_WRITTEN_UNCONFIRMED")
+                    self.assertEqual(len(row["control"]["positions"]), 9)
+                    self.assertEqual(cmd["packet"]["palm_positions"],
+                                     [500, 500, 500, 650] if rate == 90 else [501, 502, 503, 650])
+                    self.assertEqual(row["control"]["palm"]["reason"], "PALM_LOCKED" if rate == 90 else None)
+                    sample = row["feedback"]["sample"]
+                    if sample is not None:
+                        samples.append(sample)
+                        self.assertGreaterEqual(sample["started_monotonic"], cmd["send_returned_monotonic"])
+                        self.assertAlmostEqual(cmd["send_returned_monotonic"] - cmd["started_monotonic"], .002)
+                        if sample["channel"] == "F2":
+                            self.assertFalse(sample["valid"])
+                            self.assertIsNone(sample["data"])
+                        else:
+                            self.assertTrue(sample["valid"])
+                            self.assertEqual(sample["data"]["current_position"], 234)
+                self.assertLess(len(samples), len(rows))
+                self.assertEqual([s["channel"] for s in samples[:9]], ["F1","F2","F3","F4","F5","M1","M2","M3","M4"])
+                for prev, cur in zip(samples, samples[1:]):
+                    self.assertGreaterEqual(cur["started_monotonic"] - prev["started_monotonic"], .1 - 1e-9)
+                self.assertGreaterEqual(samples[2]["started_monotonic"] - samples[1]["sample_monotonic"], .1 - 1e-9)
+                sender.stop.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # 九路反馈与发送失败处理
 
-默认实机运动输出锁定。仅在显式指定 `--enable-hardware --no-feedback --confirm-initial-position`、
-加载完整硬件配置与包含 M4 的人手标定时，允许实时发送专用测试；见 [发送专用测试](mh6_send_only.md)。
+实机遥操作需要完整的硬件配置、包含 M4 的人手标定，以及 `--enable-hardware --confirm-initial-position`。
+使用 `--record-feedback` 同时记录反馈，或使用 `--no-feedback` 运行[发送专用测试](mh6_send_only.md)。
 初始位置、限位及五指/M4 电机端点已按用户数据填写到 `DHandControl/config/mh6_hardware.json`，
 位置跳变阈值已填写 30 Hz 测试初值，见发送专用文档；初始位置不是自然位或 Solver 零输入位置。
 读取反馈不会自动填写配置、对齐自然位、发送保持位置或触发启动运动。
@@ -30,6 +30,22 @@ M 系列每次状态查询会依次读位置、温度、电压，字段不是同
 每路保存 last_attempt、last_valid、age_seconds。ID、固件状态、校验或查询失败时，
 更新失败记录并保留之前的有效读数，但不刷新有效读数时间。没有成功反馈时 last_valid 为 null。
 这是电机反馈的采样记录，不涉及 AVP 追踪新鲜度监测。
+
+## 遥操作时记录反馈
+
+在实时遥操作启动命令中使用 `--record-feedback --feedback-rate 10`。
+做固定手掌的对照实验时，在启动命令中加 `--lock-palm`。M1～M3 全程接收操作者确认的初始位置目标。F1～F5 跟随五指弯曲，M4 跟随拇指偏转。
+首帧的 `runtime_config.lock_palm` 记录开关，每帧的 `control.palm.reason` 记录 `PALM_LOCKED`，Solver 候选解仍可用于比较。省略此开关即可恢复手掌跟随。
+`--rate 90` 或 `--rate 50` 设置发送目标频率。单个进程持有串口，每个有手部输入的控制周期先发送九路目标，轮到反馈时再查询一路。
+每次查询使用一笔 Modbus FC16 写入查询命令、设备类型和 ID，再分两笔读取固件状态及设备的结果寄存器。
+进行中的查询会占用串口并推迟下一帧。超时超过一个反馈周期时，从查询结束再间隔一个周期，避免连续补查。
+
+目标与反馈写入同一份 `--debug-log` JSONL。省略路径时自动写入 `results/hardware_with_feedback/live_时间戳.jsonl`。
+每行的 `control.positions` 包含九路目标整数，`execution.status` 给出发送结果，`execution.send_returned_monotonic` 是主机发送调用返回的时刻。
+`feedback.sample` 仅在该帧查询一路时有值，其余帧为 null。
+样本含通道、查询起止主机单调时间（秒）、耗时（毫秒）、有效标志和设备数据。
+分析时用 `sample.valid` 筛选有效读数，`sample.data.current_position` 与同一行该通道的目标对照。查询结束时间是主机收到结果的时间，电机各字段的采集发生在查询过程中。
+普通读数失败记入日志并继续轮询。有效电缸反馈报告故障位或运动发送失败时，主循环记录故障并结束。
 
 ## 独立只读反馈入口
 
@@ -91,8 +107,7 @@ UART 读取使用固定长度缓冲区和每字段 10 ms 超时，支持分段�
    且每路反馈年龄不超过两个理论轮询周期，才可重设位置参考并解除锁定。它自身不发送运动。
 
 暂停发送不能停止已经执行中的上一条命令；主动停止及启动位衔接仍未完成。
-默认遥操作主循环接入无发送器的 ActuatorIO，日志中 execution 为 SIMULATED_NOT_SENT、
-feedback.enabled 为 false。发送专用模式会附加真实发送器，仍禁用电机状态轮询。
+默认遥操作预览的日志中 execution 为 SIMULATED_NOT_SENT，feedback.enabled 为 false。实机运行时由所选反馈模式控制轮询。
 该模式已通过模拟设备验证，实机遥操作由操作员执行。
 
 ## 验证

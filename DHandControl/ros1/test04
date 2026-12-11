@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""右臂请求提交 0.5 秒后控制五指，五指指令确认 0.5 秒后控制手掌。"""
+
+from concurrent.futures import ThreadPoolExecutor
+import sys
+import time
+
+import rospy
+
+from hand_arm_sequence import HandArm
+
+
+def run_test(robot):
+    joints_deg = [
+        9.0448227199, -1.1645683604, 2.6477764590, 50.0713363447,
+        -84.3341208460, -0.4991001738, -31.2464727995,
+    ]
+    for service in ("/aris_node/dmvj_srv", "/dhand/move_palms", "/dhand/move_fingers"):
+        rospy.wait_for_service(service, timeout=5.0)
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        arm = worker.submit(robot.dmvj, joints_deg, vel=0.2, acc=0.1, jerk=1.0)
+        time.sleep(0.5)
+        robot.move_fingers([1, 2, 3, 4, 5], [20, 800, 800, 800, 600])
+        time.sleep(0.5)
+        robot.move_palms(
+            ids=[1, 2, 3, 4],
+            positions=[247, 120, 500, 100],
+            times_ms=[3000, 3000, 3000, 3000],
+        )
+        arm.result()
+
+
+if __name__ == "__main__":
+    rospy.init_node("test04")
+    try:
+        run_test(HandArm())
+        rospy.loginfo("test04：右臂运动计划已完成，手部固件已确认五指和手掌指令。")
+    except rospy.ROSInterruptException:
+        pass
+    except (rospy.ROSException, rospy.ServiceException) as error:
+        rospy.logerr("test04：%s", error)
+        sys.exit(1)

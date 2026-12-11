@@ -7,7 +7,7 @@ VisionProHandStream -> human calibration -> MH6HandMapper -> inward-only palm ad
 -> v2 closed-chain solver -> fixed-root, position-only nine-channel preview.
 
 --solver-only stops at solver returns and records per-frame solution rates.
-Hardware send-only tests require explicit flags and complete motor configuration.
+Live hardware control requires explicit output and feedback mode selection.
 """
 
 from __future__ import annotations
@@ -113,7 +113,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Export the human mapping parameters used in this run as reusable JSON.",
     )
     parser.add_argument("--enable-hardware", action="store_true")
-    parser.add_argument("--no-feedback", action="store_true",
+    parser.add_argument("--lock-palm", action="store_true",
+                        help="Hold M1 through M3 at their startup targets. F1 through F5 and thumb abduction (M4) track.")
+    feedback_group = parser.add_mutually_exclusive_group()
+    feedback_group.add_argument("--record-feedback", action="store_true",
+                                help="After sending live targets, poll one due actuator and log its feedback in the command JSONL.")
+    feedback_group.add_argument("--no-feedback", action="store_true",
                         help="Do not poll motor position, temperature, current or force; transport acknowledgement depends on control-transport.")
     parser.add_argument("--confirm-initial-position", action="store_true",
                         help="Operator confirms all nine motors already match configured initial_position; no automatic startup move.")
@@ -897,15 +902,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.enable_hardware and not args.port:
         print("ERROR: --port is required with --enable-hardware")
         return 2
-    if args.enable_hardware and not (args.no_feedback and args.confirm_initial_position):
+    if args.record_feedback and not args.enable_hardware:
+        print("ERROR: --record-feedback requires live --enable-hardware")
+        return 2
+    if args.enable_hardware and not ((args.no_feedback or args.record_feedback) and args.confirm_initial_position):
         print(
-            "ERROR: hardware output is locked by default; send-only tests require "
-            "--no-feedback --confirm-initial-position and complete motor configuration"
+            "ERROR: select --no-feedback or --record-feedback and confirm --confirm-initial-position for hardware output"
         )
         return 2
     if args.enable_hardware and (args.solver_only or args.replay_session or
                                  not (args.mapping_calibration or args.calibration_session)):
-        print("ERROR: hardware send-only tests require live input and an explicit saved human calibration")
+        print("ERROR: live hardware control requires live input and an explicit saved human calibration")
         return 2
 
     try:
@@ -962,11 +969,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raise ValueError("hardware configuration incomplete: " + ", ".join(missing))
             if (fixed_calibration.thumb_abduction_neutral_deg is None or
                     fixed_calibration.thumb_abduction_endpoint_deg is None):
-                raise ValueError("hardware send-only tests require saved M4 human calibration")
+                raise ValueError("live hardware control requires saved M4 human calibration")
             if not args.debug_log:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
                 args.debug_log = str(Path(__file__).resolve().parents[2] / "results" /
-                                     "hardware_send_only" / f"live_{timestamp}.jsonl")
+                                     ("hardware_with_feedback" if args.record_feedback else "hardware_send_only") / f"live_{timestamp}.jsonl")
         palm_solver = (
             PalmSolverAdapter(PalmAdapterCalibration.from_file(
                 args.palm_adapter_config or str(DEFAULT_CALIBRATION_PATH)
@@ -1033,6 +1040,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     debug_logger = (
         PalmDebugLogger(args.debug_log, runtime_config={
             "control_transport": args.control_transport, "target_rate_hz": args.rate,
+            "record_feedback": args.record_feedback,
+            "feedback_rate_hz": args.feedback_rate if args.record_feedback else None,
             "filter_tau_seconds": args.filter_tau, "serial_timeout_seconds": args.serial_timeout,
             "intent_fusion": args.intent_fusion,
             "intent_fusion_parameters": intent_fusion.to_dict() if intent_fusion is not None else None,
@@ -1041,6 +1050,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "solver_thumb_gain": args.solver_thumb_gain,
             "finger_bend_gain": args.finger_bend_gain,
             "m4_gain": args.m4_gain,
+            "lock_palm": args.lock_palm,
         }) if args.debug_log and not args.solver_only else None
     )
     mapper = MH6HandMapper(fixed_calibration,intent_fusion=intent_fusion)
@@ -1048,7 +1058,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     playback_period = period / float(getattr(stream, "speed", 1.0))
     actuator_preview = (None if args.solver_only else
                         NineChannelPreview(hardware_config, finger_bend_gain=args.finger_bend_gain,
-                                           m4_gain=args.m4_gain))
+                                           m4_gain=args.m4_gain, lock_palm=args.lock_palm))
     next_print = 0.0
     command_filter = (
         CommandLowPassFilter(
@@ -1069,7 +1079,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     actuator_io = None if args.solver_only else ActuatorIO(
         actuator_preview, sender=hardware_sender, feedback_rate=args.feedback_rate,
-        feedback_enabled=not args.no_feedback)
+        feedback_enabled=args.record_feedback)
 
     termination = "error"
     try:
@@ -1087,8 +1097,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print_progress("Palm solver: legacy signed mapping")
 
         if not args.solver_only:
-            mode = "SEND_ONLY" if args.enable_hardware else "LOCKED"
+            mode = "LOCKED"
+            if args.enable_hardware:
+                mode = "SEND_WITH_FEEDBACK" if args.record_feedback else "SEND_ONLY"
             print_progress(f"Actuator control: fixed_branch={hardware_config.fixed_branch}; jump_guard=position; hardware={mode}")
+            if args.lock_palm:
+                print_progress("Fingers and M4 active, locked targets (M1, M2, M3):",
+                               [hardware_config.actuators[name]["initial_position"] for name in PALM])
             print_progress("Position thresholds:", {k: v["max_position_step"] for k, v in hardware_config.actuators.items()})
             if hardware_config.missing():
                 print_progress("Configuration required (no invented startup positions/limits):", ", ".join(hardware_config.missing()))
@@ -1203,7 +1218,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             })
 
         if hardware_sender is not None:
-            print("HARDWARE SEND-ONLY: using operator-confirmed initial positions; no startup move or motor feedback polling.")
+            print("Using operator-confirmed initial positions. No startup move.")
+            if args.record_feedback:
+                print(f"Feedback logging: {args.feedback_rate:g} queries/s shared by F1–F5 and M1–M4, after sending.")
             print("Startup clears five finger errors. Ctrl+C closes the connection; it does not stop an in-progress move.")
             print("Control transport:", args.control_transport,
                   "(one-way: host write only, no device confirmation)" if args.control_transport == "atomic_oneway" else "")
@@ -1257,7 +1274,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         debug_logger.write_actuators(frame.timestamp, raw_result, solver_result,
                                                      proposal, hardware_config,execution,feedback)
                     if hardware_sender is not None and execution["latched_fault"] is not None:
-                        raise RuntimeError(f"hardware send failed; no automatic retry: {execution['latched_fault']}")
+                        raise RuntimeError(f"hardware control stopped: {execution['latched_fault']}")
                 if not args.solver_only and (args.print_every_frame or loop_start >= next_print):
                     print_mapping_line(raw_result, "raw", include_features=True)
                     if command_filter is not None and args.print_filtered:

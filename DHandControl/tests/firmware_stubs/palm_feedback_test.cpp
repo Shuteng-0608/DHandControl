@@ -57,9 +57,11 @@ int main() {
 
     // Exercise the actual sketch command/register bridge with the real parser.
     installResponder(BusServoSerial);
-    holdingRegisters[REG_DEVICE_TYPE] = 1;
-    holdingRegisters[REG_DEVICE_ID] = 4;
-    handleCommandExecution(CMD_READ_PALM_STATUS);
+    // The live driver writes [command, device type, ID] in one Modbus FC16.
+    uint8_t query[] = {1, 0x10, 0, 0, 0, 3, 6, 0, CMD_READ_PALM_STATUS, 0, 1, 0, 4};
+    memcpy(receiveBuffer, query, sizeof(query));
+    bufferIndex = sizeof(query) + 2;
+    handleWriteMultipleRegisters(1, 0, 3, 6);
     assert(holdingRegisters[REG_STATUS] == 0x94);
     assert(holdingRegisters[72] == 4 && holdingRegisters[73] == 1);
     assert(holdingRegisters[74] == 614 && holdingRegisters[75] == 32);

@@ -631,9 +631,8 @@ class DexHandControl:
                 return None
 
             try:
-                self._write_register_checked(1, 0, "写手指设备类型")
-                self._write_register_checked(2, finger_id, "写手指电缸ID")
-                self._write_register_checked(0, CMD_READ_FINGER_STATUS, "写电缸状态查询命令")
+                # FC16 installs type and ID before the bridge executes register 0.
+                self._write_registers_checked(0, [CMD_READ_FINGER_STATUS, 0, finger_id], "查询手指状态")
 
                 # Bridge executes this query before acknowledging register 0.
                 status = self._read_register_checked(5, "读取电缸状态查询固件状态")
@@ -702,9 +701,8 @@ class DexHandControl:
             if owns_connection and not self.connect():
                 return None
             try:
-                self._write_register_checked(1,1,"写舵机设备类型")
-                self._write_register_checked(2,servo_id,"写舵机ID")
-                self._write_register_checked(0,CMD_READ_PALM_STATUS,"写舵机状态查询命令")
+                # FC16 installs type and ID before the bridge executes register 0.
+                self._write_registers_checked(0, [CMD_READ_PALM_STATUS, 1, servo_id], "查询舵机状态")
                 # Firmware executes the query before acknowledging register 0.
                 status = self._read_register_checked(5,"读取舵机查询固件状态")
                 self.last_status = status

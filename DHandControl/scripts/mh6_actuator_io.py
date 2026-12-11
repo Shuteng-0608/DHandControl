@@ -1,7 +1,6 @@
 """Serialized actuator I/O, with no device construction or automatic reconnect.
 
-The teleop runner defaults to simulation; live send-only testing explicitly
-attaches a sender and disables feedback. Feedback timestamps describe device queries, not AVP.
+Live control sends before polling. Command and query timings share the host monotonic clock.
 """
 import copy
 import math
@@ -49,7 +48,8 @@ class FeedbackPoller:
         if valid:
             self.samples[name]["last_valid"] = copy.deepcopy(sample)
         # Drop overdue slots rather than issuing a burst after a slow query.
-        self.next_query = max(started+self.period, ended)
+        next_slot = started + self.period
+        self.next_query = next_slot if ended < next_slot else ended + self.period
         return copy.deepcopy(sample)
 
     def snapshot(self):
@@ -102,6 +102,7 @@ class ActuatorIO:
                 error = None if succeeded else "DRIVER_RETURNED_FALSE"
             except Exception as exc:
                 succeeded, error = False, f"{type(exc).__name__}: {exc}"
+            result["send_returned_monotonic"] = self.clock()
             result["driver_result"] = copy.deepcopy(getattr(self.sender.hand,"last_move_result",None))
             if isinstance(result["driver_result"],dict):
                 result["host_write_completed"] = result["driver_result"].get("host_write_completed",False)
@@ -128,8 +129,7 @@ class ActuatorIO:
             proposal.update(mode="hardware_control", hardware_enabled=True)
         execution = self.dispatch(proposal)
         self.feedback.driver = getattr(self.sender,"hand",None) if self.feedback_enabled else None
-        if self.feedback_enabled:
-            self.feedback.poll()
+        sample = self.feedback.poll() if self.feedback.driver is not None else None
         # Valid finger faults block subsequent motion commands, not readback.
         if self.sender is not None and self.fault is None:
             for name,state in self.feedback.samples.items():
@@ -139,7 +139,12 @@ class ActuatorIO:
                                   "since_monotonic":self.clock()}
                     break
         execution["latched_fault"] = copy.deepcopy(self.fault)
-        return proposal, execution, self.feedback.snapshot()
+        if self.feedback.driver is not None:
+            # Record each query once. The channel's target is in this row's control.positions.
+            feedback = {"enabled": True, "query_rate_hz": 1. / self.feedback.period, "sample": sample}
+        else:
+            feedback = self.feedback.snapshot()
+        return proposal, execution, feedback
 
     def reconcile_from_feedback(self):
         """Explicit recovery only: require all nine valid, post-fault readbacks.

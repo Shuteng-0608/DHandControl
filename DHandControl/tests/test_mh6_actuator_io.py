@@ -200,7 +200,7 @@ class ModbusFeedbackTest(unittest.TestCase):
         hand.persistent_connection = True; hand.transaction_lock = threading.Lock()
         hand._client_connected = Mock(return_value=True)
         hand.client = Mock()
-        hand.client.write_register.return_value = SimpleNamespace(isError=lambda:False)
+        hand.client.write_registers.return_value = SimpleNamespace(isError=lambda:False)
         hand.client.read_holding_registers.side_effect = [
             SimpleNamespace(isError=lambda:False,registers=[status]),
             SimpleNamespace(isError=lambda:False,registers=registers)]
@@ -213,7 +213,7 @@ class ModbusFeedbackTest(unittest.TestCase):
         self.assertEqual(sample["current_position"],614)
         self.assertEqual(sample["voltage_mv"],7400)
         self.assertIsNone(sample["current_ma"])
-        self.assertEqual([call.kwargs["value"] for call in hand.client.write_register.call_args_list],[1,4,8])
+        hand.client.write_registers.assert_called_once_with(address=0, values=[8,1,4], device_id=1)
 
     def test_old_firmware_wrong_id_and_bad_checksum_never_claim_position(self):
         for regs,status in (([4,1,600,30,7400,0,1,1],0xE0),

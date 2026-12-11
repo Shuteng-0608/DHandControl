@@ -1,0 +1,7 @@
+# M1..M4. Each ID has one absolute servo position and one travel time in ms.
+uint16[] ids
+uint16[] positions
+uint16[] times_ms
+---
+bool success
+string message

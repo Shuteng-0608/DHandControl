@@ -4,14 +4,14 @@
   "jump_guard": "position",
   "servo_move_time_ms": 80,
   "actuators": {
-    "F1": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1950},
-    "F2": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1950},
+    "F1": {"min": 20, "max": 1500, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1300},
+    "F2": {"min": 20, "max": 1800, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1800},
     "F3": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1950},
-    "F4": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1950},
-    "F5": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1950},
+    "F4": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1900},
+    "F5": {"min": 20, "max": 1950, "initial_position": 20, "max_position_step": 150, "open_position": 20, "closed_position": 1800},
     "M1": {"min": 247, "max": 1000, "initial_position": 247, "max_position_step": 40},
-    "M2": {"min": 120, "max": 500, "initial_position": 500, "max_position_step": 50},
+    "M2": {"min": 120, "max": 520, "initial_position": 520, "max_position_step": 50},
     "M3": {"min": 401, "max": 500, "initial_position": 500, "max_position_step": 20},
-    "M4": {"min": 200, "max": 400, "initial_position": 200, "max_position_step": 30, "neutral_position": 200, "endpoint_position": 400}
+    "M4": {"min": 200, "max": 800, "initial_position": 200, "max_position_step": 30, "neutral_position": 200, "endpoint_position": 380}
   }
 }

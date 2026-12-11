@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""手部依次动作，随后联动右臂和手指。"""
+
+from concurrent.futures import ThreadPoolExecutor
+import sys
+import time
+
+import rospy
+
+from hand_arm_sequence import HandArm
+
+
+def run_demo(robot):
+    for service in ("/dhand/move_palms", "/dhand/move_fingers", "/aris_node/dmvj_srv"):
+        rospy.wait_for_service(service, timeout=5.0)
+
+    robot.move_palms([2], [300], [2000])
+    time.sleep(0.05)
+    robot.move_fingers([2, 3, 4, 5], [800, 950, 950, 700])
+    time.sleep(2.0)
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        arm = worker.submit(
+            robot.dmvj,
+            [-10.4428836869, 0.4449870948, 5.6059526112, 73.6075028558,
+             -84.0814261329, -3.6048190995, -28.5086741330],
+            vel=0.2, acc=0.1, jerk=1.0,
+        )
+        time.sleep(1.5)
+        if arm.done():
+            arm.result()
+        robot.move_fingers([2, 3, 4, 5], [1050, 1200, 1200, 950])
+        arm.result()
+
+    time.sleep(0.5)
+    robot.move_fingers([2, 3, 4, 5], [1050, 900, 900, 600])
+    time.sleep(0.5)
+    robot.move_fingers([2, 3, 4, 5], [1050, 750, 750, 400])
+
+
+if __name__ == "__main__":
+    rospy.init_node("demo02_01")
+    try:
+        run_demo(HandArm())
+        rospy.loginfo("demo02_01：右臂运动计划已完成，手部固件已确认指令。")
+    except rospy.ROSInterruptException:
+        pass
+    except (rospy.ROSException, rospy.ServiceException) as error:
+        rospy.logerr("demo02_01：%s", error)
+        sys.exit(1)

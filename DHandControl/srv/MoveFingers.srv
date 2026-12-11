@@ -1,0 +1,7 @@
+# F1..F5 (thumb to little). Each ID has one absolute actuator position.
+uint16[] ids
+uint16[] positions
+---
+# Firmware acknowledgement. Physical arrival is not measured.
+bool success
+string message

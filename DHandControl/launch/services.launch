@@ -1,0 +1,11 @@
+<launch>
+  <arg name="enable_motion" default="false"/>
+  <arg name="port" default="/dev/ttyUSB0"/>
+  <arg name="hardware_config" default="$(find dhand_ros)/config/mh6_hardware.json"/>
+
+  <node pkg="dhand_ros" type="dhand_service_node.py" name="dhand" output="screen">
+    <param name="enable_motion" type="bool" value="$(arg enable_motion)"/>
+    <param name="port" type="str" value="$(arg port)"/>
+    <param name="hardware_config" type="str" value="$(arg hardware_config)"/>
+  </node>
+</launch>

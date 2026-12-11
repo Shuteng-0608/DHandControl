@@ -16,7 +16,7 @@ def finite(value):
 
 
 class NineChannelPreview:
-    def __init__(self, config, *, finger_bend_gain=1.0, m4_gain=1.0):
+    def __init__(self, config, *, finger_bend_gain=1.0, m4_gain=1.0, lock_palm=False):
         if not finite(finger_bend_gain) or finger_bend_gain < 0.0:
             raise ValueError("finger_bend_gain must be finite and nonnegative")
         if not finite(m4_gain) or m4_gain < 0.0:
@@ -24,6 +24,7 @@ class NineChannelPreview:
         self.config = config
         self.finger_bend_gain = finger_bend_gain
         self.m4_gain = m4_gain
+        self.lock_palm = lock_palm
         # These are explicitly user-specified *simulation* starting references.
         # They must not be treated as measured actual positions in future hardware code.
         self.previous = {name: config.actuators[name]["initial_position"] for name in CHANNELS}
@@ -63,6 +64,13 @@ class NineChannelPreview:
                 "applied_position_delta": position-previous if position is not None and previous is not None else None,
                 "max_position_step": spec["max_position_step"]}
 
+    def _hold(self, channels, name, reason):
+        previous = self.previous[name]
+        channels[name].update(position=previous, accepted=False, held_previous=previous is not None,
+                              applied_position_delta=0 if previous is not None else None,
+                              position_limited=False, reason=reason,
+                              status="UNCONFIGURED" if reason == "CONFIG_REQUIRED" else "HELD_" + reason)
+
     def propose(self, result, solver_result):
         channels = {}
         for name, key in zip(FINGERS, FINGER_KEYS):
@@ -88,6 +96,8 @@ class NineChannelPreview:
         missing = self.config.missing(PALM)
         if missing:
             reason = "CONFIG_REQUIRED"
+        elif self.lock_palm:
+            reason = "PALM_LOCKED"
         elif candidate is None:
             reason = "FIXED_BRANCH_UNAVAILABLE"
         elif any(not self.config.actuators[name]["min"] <= x <= self.config.actuators[name]["max"]
@@ -101,11 +111,7 @@ class NineChannelPreview:
         for i, name in enumerate(PALM):
             channels[name] = self._axis(name, candidate[i] if candidate is not None else None)
             if reason:
-                channels[name].update(position=self.previous[name], accepted=False,
-                                      held_previous=self.previous[name] is not None,
-                                      applied_position_delta=0 if self.previous[name] is not None else None,
-                                      status="UNCONFIGURED" if reason == "CONFIG_REQUIRED" else "HELD_"+reason,
-                                      reason=reason)
+                self._hold(channels, name, reason)
 
         # A distinct geometric feature and calibration: never reuse Solver's r.
         raw = result.get("intent", {}).get("thumb_abduction_raw")

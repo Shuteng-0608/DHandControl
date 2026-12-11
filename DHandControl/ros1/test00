@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""先控制 F2、F3、F4，指令确认 0.5 秒后再控制 F5。"""
+
+import sys
+import time
+
+import rospy
+
+from hand_arm_sequence import HandArm
+
+
+def run_test(robot):
+    robot.move_fingers([2, 3, 4], [800, 800, 800])
+    time.sleep(0.5)
+    robot.move_fingers([5], [500])
+
+
+if __name__ == "__main__":
+    rospy.init_node("test00")
+    try:
+        run_test(HandArm())
+        rospy.loginfo("test00：手部固件已确认两组手指指令。")
+    except rospy.ROSInterruptException:
+        pass
+    except (rospy.ROSException, rospy.ServiceException) as error:
+        rospy.logerr("test00：%s", error)
+        sys.exit(1)

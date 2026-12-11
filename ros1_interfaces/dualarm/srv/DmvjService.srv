@@ -1,0 +1,14 @@
+# Exactly seven right-arm serial joint angles, J1 through J7, in degrees.
+float64[] target_joints_deg
+
+# Zero (including an omitted field) selects the corresponding ARIS motion limit below.
+float64 DEFAULT_VEL=0.2
+float64 DEFAULT_ACC=0.1
+float64 DEFAULT_JERK=1.0
+float64 vel
+float64 acc
+float64 jerk
+---
+# True after the ARIS plan completes successfully.
+bool success
+string message

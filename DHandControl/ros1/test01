@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""右臂先完成首个点位，再并发请求第二个点位和手掌 M2 动作。"""
+
+from concurrent.futures import ThreadPoolExecutor
+import sys
+
+import rospy
+
+from hand_arm_sequence import HandArm
+
+
+def run_test(robot):
+    first_joints_deg = [
+        -23.1572731100, -2.9306846704, 6.5837712836, 82.3489711356,
+        -84.0512126346, -3.8775241355, -28.7676217712,
+    ]
+    second_joints_deg = [
+        -8.7234609652, -2.0764666729, 2.6422830957, 76.4454324482,
+        -84.0731860879, 0.6813205527, -19.8534369782,
+    ]
+    for service in ("/aris_node/dmvj_srv", "/dhand/move_palms"):
+        rospy.wait_for_service(service, timeout=5.0)
+
+    robot.dmvj(first_joints_deg, vel=0.2, acc=0.1, jerk=1.0)
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        second_arm = worker.submit(robot.dmvj, second_joints_deg, vel=0.2, acc=0.1, jerk=1.0)
+        robot.move_palms(ids=[2], positions=[400], times_ms=[3000])
+        second_arm.result()
+
+
+if __name__ == "__main__":
+    rospy.init_node("test01")
+    try:
+        run_test(HandArm())
+        rospy.loginfo("test01：ARIS 运动计划已完成，手部固件已确认 M2 指令。")
+    except rospy.ROSInterruptException:
+        pass
+    except (rospy.ROSException, rospy.ServiceException) as error:
+        rospy.logerr("test01：%s", error)
+        sys.exit(1)

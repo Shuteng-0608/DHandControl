@@ -4,7 +4,8 @@
 下文保留原检查点说明；三次 Modbus 往返及其确认语义仅适用于 `--control-transport legacy`。
 
 此模式由操作员执行。代理仅进行文件核验、离线分析和模拟测试，不连接设备。
-默认入口仍仅预览；实际发送必须同时指定三个显式选项：
+默认入口仅预览。发送专用模式使用以下三个选项，同时记录实测状态见[遥操作时记录反馈](mh6_feedback_io.md#遥操作时记录反馈)。
+
 `--enable-hardware --no-feedback --confirm-initial-position`。
 
 ## 启动前

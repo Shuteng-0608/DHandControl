@@ -134,7 +134,8 @@ class ActuatorIO:
         if self.sender is not None and self.fault is None:
             for name,state in self.feedback.samples.items():
                 good = state["last_valid"]
-                if name in FINGERS and good and good["data"].get("error_flags",0):
+                if name in FINGERS and good and (good["data"].get("error_flags",0) or
+                        good["data"].get("guard_state") == "FAULT"):
                     self.fault = {"reason":"ACTUATOR_FAULT", "channel":name,
                                   "since_monotonic":self.clock()}
                     break
@@ -164,7 +165,8 @@ class ActuatorIO:
             if (sample is None or state["last_attempt"] != sample or
                     sample["started_monotonic"] <= self.fault["since_monotonic"] or
                     now-sample["sample_monotonic"] > max_age or
-                    (name in FINGERS and sample["data"].get("error_flags",0))):
+                    (name in FINGERS and (sample["data"].get("error_flags",0) or
+                     sample["data"].get("guard_state") in ("STALE","FAULT","UNKNOWN")))):
                 raise ValueError(f"{name}: valid post-fault feedback required")
             position = sample["data"]["current_position"]
             spec = self.planner.config.actuators[name]

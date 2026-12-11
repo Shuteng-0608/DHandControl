@@ -119,7 +119,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     feedback_group.add_argument("--record-feedback", action="store_true",
                                 help="After sending live targets, poll one due actuator and log its feedback in the command JSONL.")
     feedback_group.add_argument("--no-feedback", action="store_true",
-                        help="Do not poll motor position, temperature, current or force; transport acknowledgement depends on control-transport.")
+                        help="Disable host feedback logging; the V2.0.4 controller still monitors finger loads locally.")
     parser.add_argument("--confirm-initial-position", action="store_true",
                         help="Operator confirms all nine motors already match configured initial_position; no automatic startup move.")
     parser.add_argument("--hardware-config", default=str(DEFAULT_HARDWARE_CONFIG),
@@ -300,9 +300,11 @@ class HardwareSender:
             raise RuntimeError("failed to start persistent Modbus connection")
         if self.enable_motion:
             try:
+                probe = AtomicHandTransport(self.hand, "atomic_ack" if self.control_transport == "legacy"
+                                            else self.control_transport, self.timeout)
+                probe.verify_firmware()
                 if self.control_transport != "legacy":
-                    self.atomic_transport = AtomicHandTransport(self.hand, self.control_transport, self.timeout)
-                    self.atomic_transport.verify_firmware()
+                    self.atomic_transport = probe
                 for finger_id in range(1, 6):
                     if not self.hand.clear_error(finger_id):
                         raise RuntimeError(f"F{finger_id} clear error failed; teleoperation not started")
@@ -1040,6 +1042,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     debug_logger = (
         PalmDebugLogger(args.debug_log, runtime_config={
             "control_transport": args.control_transport, "target_rate_hz": args.rate,
+            "finger_guard_policy": "v204_position_force_hold" if args.enable_hardware else None,
             "record_feedback": args.record_feedback,
             "feedback_rate_hz": args.feedback_rate if args.record_feedback else None,
             "filter_tau_seconds": args.filter_tau, "serial_timeout_seconds": args.serial_timeout,

@@ -416,7 +416,8 @@ class PalmAdapterRuntimeTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(len(records), len(phases["teleop"]))
         self.assertEqual(records[0]["format_version"], 2)
-        self.assertEqual(records[0]["control"]["palm"]["selected_motor"], [247, 500, 500])
+        expected_initial = [incomplete["actuators"][axis]["initial_position"] for axis in ("M1", "M2", "M3")]
+        self.assertEqual(records[0]["control"]["palm"]["selected_motor"], expected_initial)
         for record in records:
             stage = record["solver"]
             self.assertEqual(stage["mapping_mode"], "workspace_conditional")

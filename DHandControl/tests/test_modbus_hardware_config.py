@@ -108,7 +108,7 @@ class DriverConfigTest(unittest.TestCase):
     def test_invalid_last_axis_cannot_partially_write_combined_command(self):
         driver = hand()
         self.assertFalse(driver.move_hand(finger_ids=[1,2,3,4,5],finger_positions=[20]*5,
-            palm_ids=[1,2,3,4],palm_positions=[247,500,500,601],palm_times=[80]*4))
+            palm_ids=[1,2,3,4],palm_positions=[247,500,500,driver.hardware_config.actuators["M4"]["max"]+1],palm_times=[80]*4))
         self.assertEqual(driver.client.writes,[])
         self.assertEqual(driver.last_move_result["status"],"REJECTED")
 
@@ -136,9 +136,14 @@ class DriverConfigTest(unittest.TestCase):
             palm_positions=[300.2,400.4,450.1],m4_value=.5))
         block = driver.client.writes[0][1]
         self.assertEqual(block[0],5)
-        self.assertEqual([block[2+i*2] for i in range(5)],[20,502,985,1468,1950])
+        specs = driver.hardware_config.actuators
+        expected = []
+        for i in range(5):
+            axis = specs[f"F{i+1}"]
+            expected.append(round(axis["open_position"] + i/4*(axis["closed_position"]-axis["open_position"])))
+        self.assertEqual([block[2+i*2] for i in range(5)], expected)
         self.assertEqual(block[11],4)
-        self.assertEqual([block[13+i*3] for i in range(4)],[300,400,450,300])
+        self.assertEqual([block[13+i*3] for i in range(4)],[300,400,450,round((specs["M4"]["neutral_position"]+specs["M4"]["endpoint_position"])/2)])
         self.assertEqual(driver.last_move_result["status"],"BRIDGE_ISSUED")
 
     def test_combined_send_times_each_round_trip_without_extra_requests(self):
@@ -190,14 +195,14 @@ class DriverConfigTest(unittest.TestCase):
         self.assertTrue(driver.free_all())
         block = driver.client.writes[0][1]
         self.assertEqual([block[2+i*2] for i in range(5)],[20]*5)
-        self.assertEqual([block[13+i*3] for i in range(4)],[247,500,500,200])
+        self.assertEqual([block[13+i*3] for i in range(4)],[driver.hardware_config.actuators[f"M{i}"]["initial_position"] for i in range(1,5)])
         self.assertEqual([block[14+i*3] for i in range(4)],[2000]*4)
 
     def test_free_functions_follow_changed_initial_positions_not_mapping_endpoints(self):
         data = HardwareConfig.load().to_dict()
         for i,p in enumerate((300,400,450,300),1):
             data["actuators"][f"M{i}"]["initial_position"] = p
-        data["actuators"]["F1"].update(open_position=1950,closed_position=20,initial_position=30)
+        data["actuators"]["F1"].update(open_position=data["actuators"]["F1"]["max"],closed_position=20,initial_position=30)
         driver = hand(data)
         self.assertTrue(driver.free_all())
         block = driver.client.writes[0][1]
@@ -206,10 +211,25 @@ class DriverConfigTest(unittest.TestCase):
         self.assertTrue(driver.palm_free([4]))
 
     def test_invalid_initial_position_is_rejected_during_config_load(self):
-        for name,value in (("M4",199),("M2",501),("F1",19)):
+        for name, bound, offset in (("M4","min",-1),("M2","max",1),("F1","min",-1)):
             data = HardwareConfig.load().to_dict()
+            value = data["actuators"][name][bound]+offset
             data["actuators"][name]["initial_position"] = value
             with self.assertRaises(ValueError): HardwareConfig(data)
+
+    def test_logged_feedback_distinguishes_local_fault_from_driver_error_bits(self):
+        driver = hand(enabled=False)
+        driver.finger_guard_revision = 2
+        execute = driver.client.execute
+        def inject_state(command):
+            execute(command)
+            driver.client.registers[69] = (5 << 8) | 7  # FAULT, DRIVER_FAULT
+        driver.client.execute = inject_state
+        status = driver.read_finger_status(1)
+        self.assertTrue(status["query_ok"])
+        self.assertFalse(status["ok"])
+        self.assertEqual(status["guard_state"], "FAULT")
+        self.assertEqual(status["guard_reason"], "DRIVER_FAULT")
 
     def test_read_feedback_is_available_while_motion_is_locked(self):
         driver = hand(enabled=False)

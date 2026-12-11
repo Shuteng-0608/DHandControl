@@ -283,7 +283,7 @@ int LobotSerialServoControl::LobotSerialServoReceiveHandle(byte *ret)
 // Bounded, checksum/ID/command-checked query used by the Modbus feedback bridge.
 // A complete response may arrive in fragments; legacy ReceiveHandle is not used.
 bool LobotSerialServoControl::readFeedbackValue(uint8_t id, uint8_t command,
-                                               uint16_t *value, uint16_t timeoutMs)
+                                               uint16_t *value, uint16_t timeoutMs, void (*service)())
 {
   if (!value || id == 0 || id > 253 || timeoutMs == 0)
     return false;
@@ -305,6 +305,7 @@ bool LobotSerialServoControl::readFeedbackValue(uint8_t id, uint8_t command,
   const uint8_t expected = width + 6;
   const uint32_t started = millis();
   while ((uint32_t)(millis()-started) < timeoutMs) {
+    if (service) service();
     if (!SerialX->available()) { delayMicroseconds(50); continue; }
     const byte b = SerialX->read();
     if (used < 2) {

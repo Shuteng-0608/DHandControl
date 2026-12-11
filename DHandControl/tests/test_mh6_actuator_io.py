@@ -180,6 +180,13 @@ class ExecutionTest(unittest.TestCase):
         self.assertEqual(self.planner.previous["F1"],100)
         self.assertEqual(self.sender.send.call_count,1)
 
+    def test_local_guard_fault_blocks_later_writes_with_clear_driver_flags(self):
+        self.driver.read_finger_status.side_effect = lambda i:feedback(i,guard_state="FAULT")
+        self.control.cycle(result(),roots())
+        self.assertEqual(self.control.fault["channel"], "F1")
+        self.control.cycle(result(),roots())
+        self.assertEqual(self.sender.send.call_count,1)
+
     def test_valid_device_fault_blocks_later_writes(self):
         self.driver.read_finger_status.side_effect = lambda i:feedback(i,error_flags=4)
         self.control.cycle(result(),roots())

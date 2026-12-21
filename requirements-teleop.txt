@@ -1,0 +1,9 @@
+# Full MH6 host environment (Python 3.12). Includes the offline tools.
+-r requirements-offline.txt
+-r requirements.txt
+-r requirements-avp.txt
+
+# Versions used for the VisionProStreamer and Modbus device_id APIs.
+avp_stream==2.51
+pymodbus==3.15.0
+pyserial==3.5

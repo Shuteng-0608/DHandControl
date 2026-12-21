@@ -1,0 +1,6 @@
+name: mh6
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - -r requirements-teleop.txt

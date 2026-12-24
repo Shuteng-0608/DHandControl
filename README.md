@@ -1,25 +1,52 @@
 # MH6 右手遥操作与 MuJoCo 仿真
 
-## 直接在 MuJoCo 运行
+## 用 Python 启动仿真
 
-`codex/mujoco-teleop` 分支包含完整仿真工程、模型和网格。已配置的 Ubuntu 主机可从桌面终端运行以下命令播放右手录制，无需机械手或头显。新环境请先在 Python 3.11 虚拟环境中运行 `python -m pip install -r requirements-mujoco.txt`。
+在这台 Ubuntu 主机上打开终端，进入项目并激活已有的 Python 3.11 环境。每个新终端只需执行一次。
 
 ```bash
 cd ~/DHandControl
-./run_mujoco.sh
+source ~/.venvs/dhand-oneway/bin/activate
 ```
 
-| 用途 | 从仓库根目录执行 |
-| --- | --- |
-| 远程无窗口检查 | `./run_mujoco.sh --headless` |
-| 握拳与方块接触 | `./run_mujoco.sh --interaction --replay recordings/grasp_01.npz` |
-| 实时 AVP 右手，地址换成头显当前 IP | `./run_mujoco.sh --avp-ip 192.168.8.141` |
-| 通过滑条或 JSON 控制 | `./run_mujoco.sh pose` |
-| 查看接触几何体 | `./run_mujoco.sh interaction --demo --show-collision` |
+### 播放已有录制
 
-主程序 `DHandControl/scripts/mh6_teleop_run.py` 新增 `--mujoco` 输出。仿真与真机发送互斥。使用上面的启动脚本会自动选择仿真环境。仅运行仿真时无需执行下方实机步骤。
+运行控制器原本的遥操作程序，加 `--mujoco` 让九路目标驱动仿真手。默认播放 `recordings/teleop_01.npz`，约 30 秒后自动关闭窗口。
 
-[完整仿真说明](simulation/README.md) · [移植验证记录](simulation/docs/INTEGRATION.md)
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco
+```
+
+### 看握拳时手与方块的接触
+
+`--interaction` 打开接触场景，`--replay-session` 选择动作，`--mapping-calibration` 选择人手标定文件。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
+  --replay-session recordings/grasp_01.npz \
+  --mapping-calibration recordings/mapping_guided_02.json
+```
+
+### 用 Vision Pro 实时控制
+
+把示例 IP 换成头显实际地址，首次启动按提示做标定。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --avp-ip 192.168.8.141
+```
+
+### 手动调试
+
+按需任选一行。第一行用 Control 滑条调角度，第二行运行中指接触演示。
+
+```bash
+python simulation/run_simulation.py
+python simulation/run_interaction.py --demo --show-collision
+```
+
+SSH 无图形界面时，在命令末尾加 `--headless`。仿真模式与 `--enable-hardware` 互斥，不向真机发送指令。使用仿真时请保持在 `codex/mujoco-teleop` 分支，无需执行下方切换实机分支的步骤。
+
+[标定、回放、模型查看与环境安装](simulation/README.md) · [移植验证记录](simulation/docs/INTEGRATION.md)
 
 ## 原有控制器和实机操作
 

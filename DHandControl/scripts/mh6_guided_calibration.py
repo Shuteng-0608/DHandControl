@@ -16,7 +16,8 @@ import numpy as np
 from mh6_hand_session import (HandSessionRecorder, ReplayHandStream, STAGED_CALIBRATION_PHASES,
                              M4_SEPARATE_CALIBRATION_PHASES, LEGACY_STAGED_CALIBRATION_PHASES)
 from visionpro_stream import VisionProHandFrame
-from mh6_mapping import MH6HandMapper, FINGER_NAMES, LONG_FINGERS, thumb_rotation_angle, thumb_abduction_angle
+from mh6_mapping import (MH6HandMapper, FINGER_NAMES, LONG_FINGERS, MIN_SPAN,
+                         thumb_rotation_angle, thumb_abduction_angle)
 
 PROTOCOL = "staged_v4"
 STAGED_PROTOCOLS = ("staged_v1", "staged_v2", "staged_v3", PROTOCOL)
@@ -27,7 +28,6 @@ def stages_for_protocol(protocol):
         raise ValueError("expected staged_v1, staged_v2, staged_v3 or staged_v4 calibration")
     return M4_SEPARATE_CALIBRATION_PHASES if protocol in ("staged_v2", "staged_v4") else LEGACY_STAGED_CALIBRATION_PHASES
 # Human-feature quality thresholds; unrelated to robot geometry or motor limits.
-MIN_SPAN = {"curl": .08, "rotation": .06, "abduction": .06, "distance": .005}
 STABLE_FLOOR = {"curl": .10, "rotation": .08, "abduction": .08, "distance": .005}
 
 
@@ -138,26 +138,43 @@ class NeutralVerificationError(ValueError):
         self.diagnostics = diagnostics
         h, v, r = diagnostics["median_h_v_r"]
         m4 = f", m4={diagnostics['m4_return_error']:.4f}" if "m4_return_error" in diagnostics else ""
-        super().__init__(f"返回自然位验证未通过：h={h:.4f}, v={v:.4f}, r={r:.4f}{m4}，阈值={diagnostics['threshold']:.2f}")
+        failed = ", ".join(diagnostics["failed_components"])
+        super().__init__(f"返回自然位验证未通过（{failed}）：h={h:.4f}, v={v:.4f}, r={r:.4f}{m4}，阈值={diagnostics['threshold']:.2f}")
 
 
 def verify_neutral(mapper, samples):
-    metrics(samples, include_m4=mapper.calibration.has_thumb_abduction_calibration)
+    calibration = mapper.calibration
+    calibration.validate()
+    metrics(samples, include_m4=calibration.has_thumb_abduction_calibration)
+    rows = [mapper.step(points) for points in samples]
     values = np.array([[row["palm_command"][key] for key in
                         ("vertical", "lateral", "thumb_rotation_command")]
-                       for row in (mapper.step(points) for points in samples)])
+                       for row in rows])
     medians = np.median(values, axis=0)
     diagnostics = {"median_h_v_r": medians.tolist(), "threshold": .15,
                    "passed": bool(np.all(medians <= .15)),
                    "failed_components": [name for name, value in zip(("h", "v", "r"), medians) if value > .15]}
-    if mapper.calibration.has_thumb_abduction_calibration:
-        zero = mapper.calibration.thumb_abduction_neutral_deg
-        span = abs(mapper.calibration.thumb_abduction_endpoint_deg-zero)
-        error = float(np.median([abs(float(np.degrees(thumb_abduction_angle(p)))-zero)/span for p in samples]))
-        diagnostics["m4_return_error"] = error
-        if error > diagnostics["threshold"]:
-            diagnostics["passed"] = False
-            diagnostics["failed_components"].append("m4")
+    # Check both sides of neutral before clipping or mixing the five curls.
+    # Use median absolute error so opposite deviations cannot cancel out.
+    def return_error(name, values, zero, endpoint):
+        error = float(np.median(np.abs(np.asarray(values)-zero)) / abs(endpoint-zero))
+        if not np.isfinite(error) or error > diagnostics["threshold"]:
+            diagnostics["failed_components"].append(name)
+        return error
+
+    diagnostics["finger_return_errors"] = {
+        finger: return_error(finger, [row["curl_raw"][finger] for row in rows],
+                             calibration.curl_open[finger], calibration.curl_closed[finger])
+        for finger in FINGER_NAMES
+    }
+    diagnostics["thumb_rotation_return_error"] = return_error(
+        "thumb_rotation", [row["intent"]["thumb_rotation_raw"] for row in rows],
+        calibration.thumb_rotation_open, calibration.thumb_rotation_closed)
+    if calibration.has_thumb_abduction_calibration:
+        diagnostics["m4_return_error"] = return_error(
+            "m4", [row["m4_mapping"]["raw_angle_deg"] for row in rows],
+            calibration.thumb_abduction_neutral_deg, calibration.thumb_abduction_endpoint_deg)
+    diagnostics["passed"] = not diagnostics["failed_components"]
     if not diagnostics["passed"]:
         raise NeutralVerificationError(diagnostics)
     return diagnostics

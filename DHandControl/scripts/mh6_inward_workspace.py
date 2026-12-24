@@ -13,6 +13,11 @@ import numpy as np
 
 CLOSING_MOTOR_LIMITS = {1: (247., 1000.), 2: (120., 500.), 3: (401., 500.)}
 OPEN_MOTOR = (247., 500., 500.)
+FLAT_ANGLE_DEG = 1e-6  # Same numerical double-root resolution as MuJoCo.
+
+
+class InwardPoseUnavailable(ValueError):
+    """The requested inward target has no continuous plus-branch solution."""
 
 
 class InwardPalmWorkspace:
@@ -107,11 +112,13 @@ class InwardPalmWorkspace:
         if any(isinstance(v, bool) or not math.isfinite(v) or not 0. <= v <= 1. for v in values):
             raise ValueError("inward workspace coordinates must lie in [0,1]")
         a2 = self.a2_max*grasp
+        if a2 <= FLAT_ANGLE_DEG:
+            a2 = 0.
         capacity = self._lateral_capacity(a2, thumb)
         magnitude = capacity*lateral
         a3 = self._a3(a2, magnitude, thumb)
         if a3 is None or not self._valid(a2, magnitude, thumb):
-            raise ValueError("inward workspace has no continuous plus-branch pose for this input")
+            raise InwardPoseUnavailable("inward workspace has no continuous plus-branch pose for this input")
         return (a2, a3, -magnitude), {
             "profile": "closing_only", "required_branch": self.branch,
             "open_motor": list(OPEN_MOTOR),

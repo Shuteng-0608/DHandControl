@@ -1,0 +1,5 @@
+# Keep the original reference data and imported solvers byte-identical.
+models/** -text
+config/*.json -text
+src/dhand_sim/kinematics/finger.py -text
+src/dhand_sim/kinematics/palm.py -text whitespace=cr-at-eol

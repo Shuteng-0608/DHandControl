@@ -1,0 +1,198 @@
+<mujoco model="metamorphic_hand_contact">
+  <compiler angle="radian" meshdir="meshes" fusestatic="false" />
+  <option gravity="0 0 -9.81" timestep="0.0005" integrator="implicitfast" cone="elliptic" iterations="100" />
+  <default>
+    <joint damping="0.01" armature="0.00001" />
+    <geom contype="0" conaffinity="0" density="0" />
+  </default>
+  <visual>
+    <global offwidth="960" offheight="720" />
+  </visual>
+  <asset>
+    <mesh name="palm_base_mesh" file="palm_base.obj" />
+    <mesh name="palm_link1_mesh" file="palm_link1.obj" />
+    <mesh name="palm_link2_mesh" file="palm_link2.obj" />
+    <mesh name="palm_link3_mesh" file="palm_link3.obj" />
+    <mesh name="palm_link4_mesh" file="palm_link4.obj" />
+    <mesh name="ind_link1_mesh" file="ind_link1.obj" />
+    <mesh name="ind_link2_mesh" file="ind_link2.obj" />
+    <mesh name="ind_link3_mesh" file="ind_link3.obj" />
+    <mesh name="mid_llink1_mesh" file="mid_llink1.obj" />
+    <mesh name="mid_link2_mesh" file="mid_link2.obj" />
+    <mesh name="mid_link3_mesh" file="mid_link3.obj" />
+    <mesh name="palm_link5_mesh" file="palm_link5.obj" />
+    <mesh name="rin_link1_mesh" file="rin_link1.obj" />
+    <mesh name="rin_link2_mesh" file="rin_link2.obj" />
+    <mesh name="rin_link3_mesh" file="rin_link3.obj" />
+    <mesh name="lit_link1_mesh" file="lit_link1.obj" />
+    <mesh name="lit_link2_mesh" file="lit_link2.obj" />
+    <mesh name="lit_link3_mesh" file="lit_link3.obj" />
+    <mesh name="thu_link1_mesh" file="thu_link1.obj" />
+    <mesh name="thu_link2_mesh" file="thu_link2.obj" />
+    <mesh name="thu_link3_mesh" file="thu_link3.obj" />
+  </asset>
+  <worldbody>
+    <light pos="0 -1 1" dir="0 1 -1" />
+    <body name="palm_base">
+      <inertial pos="-0.015372 -0.050832 -0.0068765" mass="0.091229" fullinertia="2.8388e-05 3.084e-05 4.2561e-05 1.0935e-06 6.6583e-07 3.5813e-08" />
+      <geom type="mesh" mesh="palm_base_mesh" rgba="1 1 1 1" pos="0 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+      <body name="palm_link1" pos="0 0 0" quat="1.0 0.0 0.0 0.0">
+        <inertial pos="0.018029 0.0020830512194 -0.013944124584" mass="0.023982" fullinertia="4.3606e-06 5.79970046987e-06 3.52459953013e-06 1.08634029138e-07 -1.09689960097e-06 -6.39546430893e-08" />
+        <joint name="palm_joint1" type="hinge" axis="0 0 1" range="0.0 0.4118977034706618" />
+        <geom type="mesh" mesh="palm_link1_mesh" rgba="0.79216 0.81961 0.93333 1" pos="0 0.036 0" quat="0.7071054825112363 0.7071080798594735 0.0 0.0" contype="0" conaffinity="0" />
+        <body name="palm_link2" pos="0 0 0" quat="1.0 0.0 0.0 0.0">
+          <inertial pos="0.038547 0.000100179106989 -0.0269811318676" mass="0.0021591" fullinertia="1.1892e-07 1.2727000024e-07 8.18559997605e-08 4.9602902566e-11 -4.89769998181e-08 -3.25211850626e-11" />
+          <joint name="palm_joint2" type="hinge" axis="-0.707106781187 0 0.707106781187" range="-3.141592653589793 0.0" />
+          <geom type="mesh" mesh="palm_link2_mesh" rgba="0.91765 0.33333 0.19608 1" pos="0 2.42868225531e-13 -1.3223538372e-07" quat="0.7071054825112363 0.7071080798594735 0.0 0.0" contype="0" conaffinity="0" />
+          <body name="palm_link3" pos="0 0 0" quat="1.0 0.0 0.0 0.0">
+            <inertial pos="0.0564070289228 0.00190392030546 -0.00284014948911" mass="0.0106623930312801" fullinertia="2.38298195601e-06 2.09592883132e-06 9.41084583339e-07 5.43624370444e-08 -2.37818330009e-07 -4.85096161317e-08" />
+            <joint name="palm_joint3" type="hinge" axis="-0.906307787037 0 0.422618261741" limited="false" />
+            <geom type="mesh" mesh="palm_link3_mesh" rgba="0.96078431372549 0.698039215686274 0.698039215686274 1" pos="0 2.42868225531e-13 -1.3223538372e-07" quat="0.7071054825112363 0.7071080798594735 0.0 0.0" contype="0" conaffinity="0" />
+            <body name="palm_link4" pos="0 0 0" quat="1.0 0.0 0.0 0.0">
+              <inertial pos="0.0284448504579 0.00208373124904 0.0466819685507" mass="0.0355525264891871" fullinertia="1.09197688631e-05 1.60932559906e-05 7.95397878988e-06 1.69001128024e-07 4.11821811221e-07 -6.33099766227e-07" />
+              <joint name="palm_joint4" type="hinge" axis="-0.984807753012 0 -0.173648177667" limited="true" range="-3.14159265358979 0" />
+              <geom type="mesh" mesh="palm_link4_mesh" rgba="0 0.568627450980392 0.686274509803922 1" pos="0 2.42868225531e-13 -1.3223538372e-07" quat="0.7071054825112363 0.7071080798594735 0.0 0.0" contype="0" conaffinity="0" />
+              <body name="ind_link1" pos="0.0508155816241 -2.90554001316e-07 0.0791416780166" quat="0.6427980959756443 0.0011448006399224107 0.7660341826687536 0.00096344413219112">
+                <joint name="ind_joint1" type="hinge" axis="0 0 1" range="0 1.46310951195" limited="true" />
+                <inertial pos="-0.02290236 -0.00037199 -0.0029913" mass="0.0063679" fullinertia="1.6963e-07 1.1352e-06 1.2786e-06 1.1284e-07 2.9961e-11 3.1076e-12" />
+                <geom type="mesh" mesh="ind_link1_mesh" rgba="1 1 1 1" pos="-0.0225 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                <body name="ind_link2" pos="-0.0449998892117 9.21443291022e-08 0" quat="0.9980521923419243 0.0 0.0 0.06238446410348104">
+                  <joint name="ind_joint2" type="hinge" axis="0 0 1" range="0 1.46829044684" limited="true" />
+                  <inertial pos="-0.0174887724024 -0.00014136500221 -0.00300000082643" mass="0.00366420883163748" fullinertia="5.50375560642e-08 3.53118066731e-07 3.93155574935e-07 3.11705468185e-08 -4.38275443621e-15 -3.3655007051e-14" />
+                  <geom type="mesh" mesh="ind_link2_mesh" rgba="1 1 1 1" pos="-0.019 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                  <body name="ind_link3" pos="-0.038 0 -0.0111" quat="0.6981758243490306 0.0 0.0 -0.715926335801772">
+                    <joint name="ind_joint3" type="hinge" axis="0 0 1" range="0 1.17498033634" limited="true" />
+                    <inertial pos="0.0049708 -0.012886 0.0081" mass="0.0041548" fullinertia="3.3026e-07 1.1743e-07 2.965e-07 2.4813e-08 1.067e-15 2.0044e-13" />
+                    <geom type="mesh" mesh="ind_link3_mesh" rgba="1 1 1 1" pos="0 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                    <geom name="collision_ind_link3" type="capsule" size="0.005510073434568" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="0.00358577130829 -0.023425820935532 0.00809999971536615 0.00358577130829 -0.002510073408488 0.00809999971536615" />
+                  </body>
+                  <geom name="collision_ind_link2" type="capsule" size="0.006399999931456" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.035098117828344 -0.00058185285889 -0.00300000002608 -0.002502551540756 -0.00058185285889 -0.00300000002608" />
+                </body>
+                <geom name="collision_ind_link1" type="capsule" size="0.006399999931456" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.045938806086744 -0.00088475877418 -0.00300000002608 0.004157611504244 -0.00088475877418 -0.00300000002608" />
+              </body>
+              <body name="mid_llink1" pos="0.0175149173533 -3.2063135991e-07 0.0873299682664" quat="0.7071046928934794 0.001056737275855757 0.7071072863524499 0.0010593307426358667">
+                <joint name="mid_joint1" type="hinge" axis="0 0 1" range="0 1.46310951195" limited="true" />
+                <inertial pos="-0.0229023555699 -0.000371987139225 -0.00299132426288" mass="0.00636790617307065" fullinertia="1.69631740205e-07 1.13519257336e-06 1.27863157622e-06 1.12841676948e-07 2.99682942414e-11 3.10318565521e-12" />
+                <geom type="mesh" mesh="mid_llink1_mesh" rgba="1 1 1 1" pos="-0.0225 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                <body name="mid_link2" pos="-0.0449998892117 9.21443291022e-08 0" quat="0.9980521923419243 0.0 0.0 0.06238446410348104">
+                  <joint name="mid_joint2" type="hinge" axis="0 0 1" range="0 1.46829044684" limited="true" />
+                  <inertial pos="-0.0174887925931 -0.000141363007598 -0.00300000058206" mass="0.00366420824962001" fullinertia="5.50376636077e-08 3.5311639613e-07 3.93154015112e-07 3.11701926835e-08 6.63858410449e-14 -4.57396980961e-14" />
+                  <geom type="mesh" mesh="mid_link2_mesh" rgba="1 1 1 1" pos="-0.019 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                  <body name="mid_link3" pos="-0.038 0 -0.0111" quat="0.6981758243490306 0.0 0.0 -0.715926335801772">
+                    <joint name="mid_joint3" type="hinge" axis="0 0 1" range="0 1.17498033634" limited="true" />
+                    <inertial pos="0.00497077931679 -0.0128855658959 0.0081000042474" mass="0.00415484741415027" fullinertia="3.30255555817e-07 1.17434990921e-07 2.96497945854e-07 2.48131600789e-08 2.20555755168e-15 2.12579244724e-13" />
+                    <geom type="mesh" mesh="mid_link3_mesh" rgba="1 1 1 1" pos="0 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                    <geom name="collision_mid_link3" type="capsule" size="0.005510073434568" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="0.00358577130829 -0.023425820935532 0.00809999971536615 0.00358577130829 -0.002510073408488 0.00809999971536615" />
+                  </body>
+                  <geom name="collision_mid_link2" type="capsule" size="0.006399999931456" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.035098117828344 -0.00058185285889 -0.00300000002608 -0.002502551540756 -0.00058185285889 -0.00300000002608" />
+                </body>
+                <geom name="collision_mid_llink1" type="capsule" size="0.006399999931456" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.045938806086744 -0.00088475877418 -0.00300000002608 0.004157611504244 -0.00088475877418 -0.00300000002608" />
+              </body>
+              <body name="palm_link5" pos="0 0 0" quat="1.0 0.0 0.0 0.0">
+                <inertial pos="-0.0328190305825 0.0022708034351 0.0389165995708" mass="0.0406981890780806" fullinertia="1.80046023571e-05 2.47318943314e-05 9.85169130122e-06 -1.89389327783e-07 -3.23835066847e-06 -1.04467855678e-06" />
+                <joint name="palm_joint5" type="hinge" axis="-1.22464679915e-16 0 -1" range="-0.41364303272265607 0.0" />
+                <geom type="mesh" mesh="palm_link5_mesh" rgba="0.917647058823529 0.333333333333333 0.196078431372549 1" pos="0 2.42868225531e-13 -1.3223538372e-07" quat="0.7071054825112363 0.7071080798594735 0.0 0.0" contype="0" conaffinity="0" />
+                <body name="rin_link1" pos="-0.0167082879427 -2.98477692216e-07 0.0812988417682" quat="0.7546988921034264 0.000980463976470414 0.6560696178279403 0.0011302704772740918">
+                  <joint name="rin_joint1" type="hinge" axis="0 0 1" range="0 1.46310951195" limited="true" />
+                  <inertial pos="-0.02290236 -0.00037199 -0.0069913" mass="0.0063679" fullinertia="1.6963e-07 1.1352e-06 1.2786e-06 1.1284e-07 2.998e-11 3.0974e-12" />
+                  <geom type="mesh" mesh="rin_link1_mesh" rgba="0.79216 0.81961 0.93333 1" pos="-0.0225 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                  <body name="rin_link2" pos="-0.0449998892117 9.21443291022e-08 -0.004" quat="0.9980521923419243 0.0 0.0 0.06238446410348104">
+                    <joint name="rin_joint2" type="hinge" axis="0 0 1" range="0 1.46829044684" limited="true" />
+                    <inertial pos="-0.0174887763986 -0.000141364672304 -0.0029999996775" mass="0.0036642091646001" fullinertia="5.50375818644e-08 3.53117816375e-07 3.93155351245e-07 3.11704348977e-08 1.18056315328e-13 -5.15303857027e-14" />
+                    <geom type="mesh" mesh="rin_link2_mesh" rgba="1 1 1 1" pos="-0.019 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                    <body name="rin_link3" pos="-0.038 0 -0.0111" quat="0.6981758243490306 0.0 0.0 -0.715926335801772">
+                      <joint name="rin_joint3" type="hinge" axis="0 0 1" range="0 1.17498033634" limited="true" />
+                      <inertial pos="0.00497077931631 -0.0128855666806 0.0081000042644" mass="0.00415484762234034" fullinertia="3.30255585879e-07 1.17434991633e-07 2.96497975629e-07 2.48131578785e-08 2.17963418091e-15 2.12911415899e-13" />
+                      <geom type="mesh" mesh="rin_link3_mesh" rgba="1 1 1 1" pos="0 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                      <geom name="collision_rin_link3" type="capsule" size="0.005510073434568" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="0.00358577130829 -0.023425820935532 0.00809999971536615 0.00358577130829 -0.002510073408488 0.00809999971536615" />
+                    </body>
+                    <geom name="collision_rin_link2" type="capsule" size="0.006399999931456" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.035098117828344 -0.00058185285889 -0.00300000002608 -0.002502551540756 -0.00058185285889 -0.00300000002608" />
+                  </body>
+                  <geom name="collision_rin_link1" type="capsule" size="0.0063999998383128" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.0459388061798872 -0.00088475877418 -0.006999999866809 0.0041576115973872 -0.00088475877418 -0.006999999866809" />
+                </body>
+                <body name="lit_link1" pos="-0.0435646794507 -2.79174197096e-07 0.0759135599345" quat="0.8038530941099555 0.0008889383767993792 0.5948259951081237 0.0012035040687151796">
+                  <joint name="lit_joint1" type="hinge" axis="0 0 1" range="0 1.46310951195" limited="true" />
+                  <inertial pos="-0.0179428139298 3.04347507435e-08 -0.0131882662093" mass="0.00470914889755746" fullinertia="1.23608148861e-07 6.09568236512e-07 7.13837668459e-07 7.54063237817e-08 2.35268411119e-11 7.66978575858e-12" />
+                  <geom type="mesh" mesh="lit_link1_mesh" rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" pos="-0.0175 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                  <body name="lit_link2" pos="-0.0350003775748 -2.62504500452e-08 -0.0062" quat="0.9993323606074973 0.0 0.0 0.03653536701125168">
+                    <joint name="lit_joint2" type="hinge" axis="0 0 1" range="0 1.46085080621" limited="true" />
+                    <inertial pos="-0.01379084 -0.00053057 -0.007" mass="0.0027196" fullinertia="3.9742e-08 1.7448e-07 2.0312e-07 2.096e-08 -8.9444e-15 4.1726e-14" />
+                    <geom type="mesh" mesh="lit_link2_mesh" rgba="0.79216 0.81961 0.93333 1" pos="-0.01475 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                    <body name="lit_link3" pos="-0.0295 0 -0.0151" quat="0.7017823343822134 0.0 0.0 -0.7123914339385695">
+                      <joint name="lit_joint3" type="hinge" axis="0 0 1" range="0 1.13600811466" limited="true" />
+                      <inertial pos="0.00487433338906 -0.0100477511482 0.00810000144655" mass="0.003221771375971" fullinertia="1.81815078463e-07 9.18104369937e-08 1.55578013173e-07 1.48710395706e-08 -6.47205124852e-14 6.3055415113e-15" />
+                      <geom type="mesh" mesh="lit_link3_mesh" rgba="1 1 1 1" pos="0 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                      <geom name="collision_lit_link3" type="capsule" size="0.005588571727284" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="0.003487648442395 -0.017010957747716 0.00810000011188215 0.003487648442395 -0.002588571701204 0.00810000011188215" />
+                    </body>
+                    <geom name="collision_lit_link2" type="capsule" size="0.006087514571848" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.026911348946352 -0.00096381851472 -0.006999999866809 -0.001826905556048 -0.00096381851472 -0.006999999866809" />
+                  </body>
+                  <geom name="collision_lit_link1" type="capsule" size="0.006399999745176" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.035789495818324 -0.000693230889735 -0.01319999969563 0.004157834388324 -0.000693230889735 -0.01319999969563" />
+                </body>
+                <body name="palm_link6" pos="0 0 0" quat="1.0 0.0 0.0 0.0">
+                  <inertial pos="0 0 0" mass="1e-8" fullinertia="1e-12 1e-12 1e-12 0 0 0" />
+                  <joint name="palm_joint6" type="hinge" axis="0.984807753012 0 0.173648177667" range="-1.5847589608108512 0.0" />
+                </body>
+                <geom name="collision_palm_link5" type="box" size="0.03160677248379 0.0156071161804195 0.0473742010645238" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="-0.0316034440184 0.00134098331315592 0.0374070745624171" />
+              </body>
+              <geom name="collision_palm_link4" type="box" size="0.028410927043275 0.0155639255365126 0.0418894144292798" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="0.02608679584225 0.00129299552299239 0.0494785847245701" />
+            </body>
+            <body name="thu_link1" pos="0.0790013081659 -2.1596998148e-07 -0.0179511856123" quat="0.6250730874136428 0.35242307532288586 -0.37557788834103983 -0.5865346205983253">
+              <joint name="thu_joint1" type="hinge" axis="0 0 1" range="-2.39360456415482 -0.499922325740974" limited="true" />
+              <inertial pos="-0.00215378816359 -0.0054035623491 0.0014434690146" mass="0.0219770076758336" fullinertia="5.58748036248e-06 1.70468020515e-06 4.80535673948e-06 1.91742790536e-08 2.79767173241e-08 -4.76677328637e-07" />
+              <geom type="mesh" mesh="thu_link1_mesh" rgba="1 1 1 1" pos="0 -0.02325 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+              <body name="thu_link2" pos="0.00294990488397 0.0272504410756 0.00399994981663" quat="0.5394438048460871 -0.45716361368699066 0.5394471633575249 -0.45716361368699066">
+                <joint name="thu_joint2" type="hinge" axis="0 0 1" range="0 1.27112329423" limited="true" />
+                <inertial pos="-0.0252908480267 -0.000152834156435 -0.0029473130345" mass="0.00822814744761207" fullinertia="2.60240731448e-07 1.78239168301e-06 2.00988522567e-06 1.56499749934e-07 1.62167470902e-11 2.99861156623e-12" />
+                <geom type="mesh" mesh="thu_link2_mesh" rgba="1 1 1 1" pos="-0.02625 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                <body name="thu_link3" pos="-0.0525 0 -0.01105" quat="0.7273800527749953 0.0 0.0 -0.6862348423280802">
+                  <joint name="thu_joint3" type="hinge" axis="0 0 1" range="0 1.29004924048" limited="true" />
+                  <inertial pos="0.00261500243397 -0.0187931938936 0.00809999742264" mass="0.00910376523391574" fullinertia="1.20281335008e-06 3.8141897981e-07 1.27096279598e-06 7.89437464751e-08 2.40618333225e-13 3.20176202448e-13" />
+                  <geom type="mesh" mesh="thu_link3_mesh" rgba="1 1 1 1" pos="0 0 0" quat="1.0 0.0 0.0 0.0" contype="0" conaffinity="0" />
+                  <geom name="collision_thu_link3" type="capsule" size="0.0063982853840496" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="0.001986258663255 -0.0354920452286504 0.008099999955438 0.001986258663255 -0.0033982853579696 0.008099999955438" />
+                </body>
+                <geom name="collision_thu_link2" type="capsule" size="0.006359999626856" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" fromto="-0.050712394788844 -0.001076020766035 -0.00294999964533 0.004936329573444 -0.001076020766035 -0.00294999964533" />
+              </body>
+              <geom name="collision_thu_link1" type="box" size="0.01303676837127 0.030463268514723 0.01859244089571" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="-0.001985298004 0.00209807566553 0.0033417325467" />
+            </body>
+            <geom name="collision_palm_link3" type="box" size="0.012916086986655 0.0108000715737175 0.0234386166549906" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="0.05432799085975 0.00100002421747924 -0.00637676472463984" />
+          </body>
+          <geom name="collision_palm_link2" type="box" size="0.008768212515855 0.00630003391506341 0.0109807138527111" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="0.03803532849995 9.78233845668093e-08 -0.0266332339294402" />
+        </body>
+        <geom name="collision_palm_link1" type="box" size="0.020776505861421 0.0154511524943693 0.0301468778517168" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="0.01858500670641 0.0016679110535719 -0.0182536164975213" />
+      </body>
+      <geom name="collision_palm_base" type="box" size="0.026907831989235 0.02025000038556 0.046503506228346" group="3" rgba="0.1 0.75 1 0.3" density="0" contype="1" conaffinity="6" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" pos="-0.01319760270415 0.0069999997504 -0.04274943843486" />
+    </body>
+    <geom contype="4" conaffinity="3" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" name="ground" type="plane" pos="0 0 -0.11" size="0.35 0.35 0.02" rgba="0.3 0.34 0.4 1" />
+    <geom contype="4" conaffinity="3" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" condim="4" name="support" type="box" pos="0.015 -0.055 0.015" size="0.025 0.025 0.055" rgba="0.4 0.45 0.5 1" />
+    <body name="test_object" pos="0.015 -0.055 0.084">
+      <freejoint name="object_free" />
+      <geom name="test_object_geom" type="box" size="0.012 0.012 0.012" mass="0.02" rgba="0.95 0.65 0.12 1" contype="2" conaffinity="5" condim="4" friction="0.8 0.005 0.0001" solref="0.01 1" solimp="0.9 0.95 0.001" />
+    </body>
+  </worldbody>
+  <equality>
+    <weld name="palm_loop" body1="palm_link6" body2="palm_base" relpose="0 0 0 1 0 0 0" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="ind_coupling2" joint1="ind_joint2" joint2="ind_joint1" polycoef="0 0.798559096345 0.374730946651 -0.333937924612 0.118633282527" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="ind_coupling3" joint1="ind_joint3" joint2="ind_joint1" polycoef="0 0.718462297911 0.31293970561 -0.337821686495 0.111720173183" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="mid_coupling2" joint1="mid_joint2" joint2="mid_joint1" polycoef="0 0.798559096345 0.374730946651 -0.333937924612 0.118633282527" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="mid_coupling3" joint1="mid_joint3" joint2="mid_joint1" polycoef="0 0.718462297911 0.31293970561 -0.337821686495 0.111720173183" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="rin_coupling2" joint1="rin_joint2" joint2="rin_joint1" polycoef="0 0.798559096345 0.374730946651 -0.333937924612 0.118633282527" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="rin_coupling3" joint1="rin_joint3" joint2="rin_joint1" polycoef="0 0.718462297911 0.31293970561 -0.337821686495 0.111720173183" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="lit_coupling2" joint1="lit_joint2" joint2="lit_joint1" polycoef="0 0.930139493662 0.252568455673 -0.274774662968 0.0916292673817" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="lit_coupling3" joint1="lit_joint3" joint2="lit_joint1" polycoef="0 0.889887447112 0.12284308196 -0.267776551274 0.0894107807995" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+    <joint name="thu_coupling3" joint1="thu_joint3" joint2="thu_joint2" polycoef="0 0.862775933776 0.266177886461 -0.264369936528 0.117305722071" solref="0.001 1" solimp="0.99999 0.99999 0.0001" />
+  </equality>
+  <actuator>
+    <general name="palm_drive1" joint="palm_joint1" gear="-57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.006092348395734171" biasprm="-0 -0.00609234839573417 -6.09234839573417e-05" ctrllimited="true" ctrlrange="-23.6 0" forcelimited="true" forcerange="-0.0174532925199433 0.0174532925199433" />
+    <general name="palm_drive2" joint="palm_joint2" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.006092348395734171" biasprm="-0 -0.00609234839573417 -6.09234839573417e-05" ctrllimited="true" ctrlrange="-180 0" forcelimited="true" forcerange="-0.0174532925199433 0.0174532925199433" />
+    <general name="palm_drive6" joint="palm_joint6" gear="-57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.006092348395734171" biasprm="-0 -0.00609234839573417 -6.09234839573417e-05" ctrllimited="true" ctrlrange="0 90.8" forcelimited="true" forcerange="-0.0174532925199433 0.0174532925199433" />
+    <general name="ind_drive" joint="ind_joint1" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.00015230870989335428" biasprm="-2.58924806818702e-05 -0.000152308709893354 -3.04617419786709e-06" ctrllimited="true" ctrlrange="0.17 84" forcelimited="true" forcerange="-0.000872664625997165 0.000872664625997165" />
+    <general name="mid_drive" joint="mid_joint1" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.00015230870989335428" biasprm="-2.58924806818702e-05 -0.000152308709893354 -3.04617419786709e-06" ctrllimited="true" ctrlrange="0.17 84" forcelimited="true" forcerange="-0.000872664625997165 0.000872664625997165" />
+    <general name="rin_drive" joint="rin_joint1" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.00015230870989335428" biasprm="-2.58924806818702e-05 -0.000152308709893354 -3.04617419786709e-06" ctrllimited="true" ctrlrange="0.17 84" forcelimited="true" forcerange="-0.000872664625997165 0.000872664625997165" />
+    <general name="lit_drive" joint="lit_joint1" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.00015230870989335428" biasprm="-2.58924806818702e-05 -0.000152308709893354 -3.04617419786709e-06" ctrllimited="true" ctrlrange="0.17 84" forcelimited="true" forcerange="-0.000872664625997165 0.000872664625997165" />
+    <general name="thu_drive" joint="thu_joint2" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.00015230870989335428" biasprm="-0.00143779422139326 -0.000152308709893354 -3.04617419786709e-06" ctrllimited="true" ctrlrange="9.44 82.27" forcelimited="true" forcerange="-0.000872664625997165 0.000872664625997165" />
+    <general name="thumb_root_drive" joint="thu_joint1" gear="57.29577951308232" gaintype="fixed" biastype="affine" gainprm="0.00015230870989335428" biasprm="-0.000554927546869941 -0.000152308709893354 -3.04617419786709e-06" ctrllimited="true" ctrlrange="-133.5 -25" forcelimited="true" forcerange="-0.000872664625997165 0.000872664625997165" />
+  </actuator>
+  <keyframe>
+    <key name="start" qpos="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.499922325740974 0 0 0.015 -0.055 0.084 1 0 0 0" ctrl="0 0 0 0.17 0.17 0.17 0.17 9.44 -25" />
+  </keyframe>
+</mujoco>

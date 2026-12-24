@@ -22,6 +22,29 @@ class VisionProHandFrame:
     transforms: np.ndarray
     timestamp: float
     hand: str
+    sequence: Optional[int] = None
+
+
+class ReceivedUpdates:
+    """Timestamp avp_stream 2.51's publication, not reads of its cache.
+
+    Both gRPC and WebRTC publish a new dict by assigning self.latest under
+    the SDK's lock. Keep the payload, monotonic receipt time and sequence in
+    one snapshot. get_latest() still handles the SDK's lazy initialization.
+    """
+    received = (None, None, 0)
+
+    @property
+    def latest(self):
+        return self.received[0]
+
+    @latest.setter
+    def latest(self, payload):
+        sequence = self.received[2]
+        if payload is None:
+            self.received = (None, None, sequence)
+        else:
+            self.received = (payload, time.monotonic(), sequence + 1)
 
 
 class VisionProHandStream:
@@ -30,6 +53,7 @@ class VisionProHandStream:
         avp_ip: str,
         hand: str = "right",
         origin: str = "avp",
+        max_frame_age: float = .25,
     ) -> None:
         if hand not in ("left", "right"):
             raise ValueError("hand must be 'left' or 'right'")
@@ -38,6 +62,11 @@ class VisionProHandStream:
         self.avp_ip = avp_ip
         self.hand = hand
         self.origin = origin
+        if not np.isfinite(max_frame_age) or max_frame_age <= 0:
+            raise ValueError("max_frame_age must be positive and finite")
+        self.max_frame_age = max_frame_age
+        self._sequence = 0
+        self._received_at = None
         self.streamer: Optional[Any] = None
 
     def start(self) -> None:
@@ -46,22 +75,20 @@ class VisionProHandStream:
         except ImportError as exc:
             raise RuntimeError(
                 "avp_stream is required. Install with: "
-                "pip install --upgrade 'avp_stream>2.50.0'"
+                "pip install 'avp_stream==2.51'"
             ) from exc
 
-        try:
-            self.streamer = VisionProStreamer(ip=self.avp_ip, origin=self.origin)
-        except TypeError:
-            print(
-                "WARNING: installed avp_stream does not support origin=; "
-                "falling back to VisionProStreamer(ip=...)."
-            )
-            self.streamer = VisionProStreamer(ip=self.avp_ip)
+        class StampedStreamer(ReceivedUpdates, VisionProStreamer):
+            pass
+
+        self._sequence = 0
+        self._received_at = None
+        self.streamer = StampedStreamer(ip=self.avp_ip, origin=self.origin, record=False)
 
     def stop(self) -> None:
         if self.streamer is None:
             return
-        for method_name in ("stop", "close"):
+        for method_name in ("cleanup", "stop", "close"):
             method = getattr(self.streamer, method_name, None)
             if callable(method):
                 try:
@@ -75,6 +102,18 @@ class VisionProHandStream:
         if self.streamer is None:
             return None
         data = self.streamer.get_latest()
+        if data is None:
+            return None
+        payload, timestamp, sequence = self.streamer.received
+        if not hasattr(data, "raw"):
+            raise RuntimeError("Expected avp_stream 2.51 TrackingData.raw")
+        # A newer publication racing get_latest must never re-stamp old data.
+        if data.raw is not payload or timestamp is None or sequence <= self._sequence:
+            return None
+        self._sequence = sequence
+        if not 0. <= time.monotonic() - timestamp < self.max_frame_age:
+            return None
+        self._received_at = timestamp
         return data
 
     def get_latest_transforms(self) -> Optional[np.ndarray]:
@@ -94,20 +133,8 @@ class VisionProHandStream:
         return transforms[:27].copy()
 
     def get_latest_points(self) -> Optional[np.ndarray]:
-        transforms = self.get_latest_transforms()
-        if transforms is None:
-            return None
-
-        points = transforms[:, :3, 3]
-        if points.shape != (27, 3):
-            return None
-        if not np.all(np.isfinite(points)):
-            return None
-        if np.allclose(points, 0.0):
-            return None
-        if not self._passes_hand_scale_check(points):
-            return None
-        return points.copy()
+        frame = self.get_latest_frame()
+        return frame.points if frame is not None else None
 
     def get_latest_frame(self) -> Optional[VisionProHandFrame]:
         transforms = self.get_latest_transforms()
@@ -127,8 +154,9 @@ class VisionProHandStream:
         return VisionProHandFrame(
             points=points.copy(),
             transforms=transforms,
-            timestamp=time.monotonic(),
+            timestamp=self._received_at,
             hand=self.hand,
+            sequence=self._sequence,
         )
 
     @staticmethod

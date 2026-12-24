@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dhand-sim"
+version = "0.2.0"
+description = "Analytical MuJoCo simulation of the metamorphic dexterous hand"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy==2.2.6",
+    "mujoco==3.3.7",
+]
+
+[project.scripts]
+dhand-sim = "dhand_sim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/dhand_sim/config" = ["config/*.json"]
+"share/dhand_sim/models/metamorphic_hand" = ["models/metamorphic_hand/*.xml", "models/metamorphic_hand/*.urdf"]
+"share/dhand_sim/models/metamorphic_hand/meshes" = ["models/metamorphic_hand/meshes/*.obj"]

@@ -7,6 +7,7 @@ VisionProHandStream -> human calibration -> MH6HandMapper -> inward-only palm ad
 -> v2 closed-chain solver -> fixed-root, position-only nine-channel preview.
 
 --solver-only stops at solver returns and records per-frame solution rates.
+--mujoco consumes unsent previews in the local simulation package.
 Hardware send-only tests require explicit flags and complete motor configuration.
 """
 
@@ -39,6 +40,7 @@ from mh6_palm_solution_selector import PalmInputSlewLimiter, PalmSolutionSelecto
 from mh6_hardware_config import HardwareConfig, DEFAULT_HARDWARE_CONFIG, PALM
 from mh6_actuator_preview import NineChannelPreview, prepare_packet
 from mh6_actuator_io import ActuatorIO
+from mh6_inward_workspace import InwardPoseUnavailable
 from mh6_atomic_protocol import AtomicHandTransport, MODES
 from mh6_transport_defaults import DEFAULT_CONTROL_TRANSPORT
 from mh6_solver_evaluation import (
@@ -56,7 +58,13 @@ from mh6_guided_calibration import (
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Vision Pro to MH6 mapping runner")
-    parser.add_argument("--avp-ip", default="192.168.8.145", help="IP address of the Apple Vision Pro device")
+    parser.add_argument("--avp-ip", help="IP address of the Apple Vision Pro device")
+    simulation = parser.add_argument_group("MuJoCo simulation (exclusive of hardware output)")
+    simulation.add_argument("--mujoco", action="store_true",
+                            help="Drive the local model from guarded previews. Default input: teleop_01.npz.")
+    simulation.add_argument("--headless", action="store_true", help="No viewer; fast replay with --mujoco.")
+    simulation.add_argument("--interaction", action="store_true", help="Use actuator dynamics and the free cube.")
+    simulation.add_argument("--show-collision", action="store_true", help="Show contact proxies with --interaction.")
     parser.add_argument("--hand", choices=("right",), default="right")
     parser.add_argument("--origin", choices=("avp", "sim"), default="avp")
     parser.add_argument("--rate", type=float, default=30.0,
@@ -76,7 +84,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     calibration_group = parser.add_mutually_exclusive_group()
     calibration_group.add_argument(
-        "--mapping-calibration",
+        "--mapping-calibration", "--mapping",
         help="Load fixed human mapping parameters from JSON and skip calibration frames.",
     )
     calibration_group.add_argument(
@@ -129,7 +137,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Record validated raw hand transforms to a compressed NPZ session.",
     )
     session_group.add_argument(
-        "--replay-session",
+        "--replay-session", "--replay",
         help="Replay a previously recorded NPZ session instead of Apple Vision Pro.",
     )
     parser.add_argument(
@@ -233,7 +241,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     add_voice_arguments(parser)
     add_guided_arguments(parser)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not args.mujoco and args.avp_ip is None:
+        args.avp_ip = "192.168.8.145"
+    return args
 
 
 def send_to_hardware_placeholder(result: Dict[str, Dict[str, float]]) -> None:
@@ -461,7 +472,7 @@ class PalmDebugLogger:
         self.frame_index += 1
 
     def write_actuators(self, timestamp, raw_mapping, solver_result, proposal, config,
-                        execution=None, feedback=None):
+                        execution=None, feedback=None, simulation=None):
         if self.first_timestamp is None:
             self.first_timestamp = float(timestamp)
         record = {"format_version": 2, "frame_index": self.frame_index,
@@ -470,6 +481,8 @@ class PalmDebugLogger:
                   "control": proposal, "packet_preview": prepare_packet(proposal)}
         record["execution"] = execution
         record["feedback"] = feedback
+        if simulation is not None:
+            record["simulation"] = simulation
         if self.frame_index == 0:
             record["hardware_config"] = config.to_dict()
             record["runtime_config"] = self.runtime_config
@@ -774,6 +787,29 @@ def print_palm_control_preview(preview) -> None:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
 
+    if args.mujoco:
+        if args.enable_hardware or args.solver_only:
+            print("ERROR: --mujoco cannot be combined with --enable-hardware or --solver-only")
+            return 2
+        if args.avp_ip is not None and (not args.avp_ip.strip() or args.replay_session):
+            print("ERROR: choose one MuJoCo input: --avp-ip ADDRESS or --replay-session FILE")
+            return 2
+        if args.avp_ip is None:
+            if args.record_session:
+                print("ERROR: live recording with --mujoco requires --avp-ip")
+                return 2
+            recordings = Path(__file__).resolve().parents[2] / "recordings"
+            args.replay_session = args.replay_session or str(recordings / "teleop_01.npz")
+            if not (args.mapping_calibration or args.calibration_session or args.use_default_calibration):
+                args.mapping_calibration = str(recordings / "mapping_guided_02.json")
+            args.replay_no_wait |= args.headless
+        if args.show_collision and not args.interaction:
+            print("ERROR: --show-collision requires --interaction")
+            return 2
+    elif args.headless or args.interaction or args.show_collision:
+        print("ERROR: --headless, --interaction and --show-collision require --mujoco")
+        return 2
+
     def print_progress(*values) -> None:
         if not args.solver_only:
             print(*values)
@@ -799,7 +835,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.max_filter_dt <= 0.0:
         print("ERROR: --max-filter-dt must be greater than 0")
         return 2
-    if args.tracking_timeout <= 0.0:
+    if not math.isfinite(args.tracking_timeout) or args.tracking_timeout <= 0.0:
         print("ERROR: --tracking-timeout must be greater than 0")
         return 2
     if any(value is not None for value in (args.palm_input_speed, args.palm_fallback_delay,
@@ -925,6 +961,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"ERROR: invalid palm adapter calibration: {exc}")
         return 2
 
+    simulator = None
+    if args.mujoco:
+        try:
+            from mh6_mujoco import MuJoCoHand
+            simulator = MuJoCoHand(headless=args.headless, interaction=args.interaction,
+                                   show_collision=args.show_collision)
+        except (ImportError, RuntimeError, OSError, ValueError) as exc:
+            print(f"ERROR: MuJoCo initialization failed: {exc}")
+            return 2
+
     stream = (
         ReplayHandStream(
             args.replay_session,
@@ -938,6 +984,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             avp_ip=args.avp_ip,
             hand=args.hand,
             origin=args.origin,
+            max_frame_age=args.tracking_timeout,
         )
     )
     recorder = (
@@ -984,7 +1031,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     actuator_io = None if args.solver_only else ActuatorIO(
         actuator_preview, sender=hardware_sender, feedback_rate=args.feedback_rate,
-        feedback_enabled=not args.no_feedback)
+        feedback_enabled=not (args.no_feedback or args.mujoco))
 
     termination = "error"
     try:
@@ -1110,6 +1157,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     hardware_config.actuators[name][key] is None for name in PALM for key in ("min", "max")),
             })
 
+        if simulator is not None:
+            simulator.open()
         if hardware_sender is not None:
             print("HARDWARE SEND-ONLY: using operator-confirmed initial positions; no startup move or motor feedback polling.")
             print("Startup clears five finger errors. Ctrl+C closes the connection; it does not stop an in-progress move.")
@@ -1129,16 +1178,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print_progress(f"Replaying hand session from: {args.replay_session}")
         set_stream_phase(stream, "teleop")
         last_valid_frame_time: Optional[float] = None
+        last_sequence = None
         tracking_lost = False
 
-        while True:
+        while simulator is None or simulator.running():
             loop_start = time.monotonic()
             frame = stream.get_latest_frame()
+            if frame is not None and not args.replay_session:
+                sequence = getattr(frame, "sequence", None)
+                age = time.monotonic() - frame.timestamp
+                if (not 0. <= age < args.tracking_timeout
+                        or (sequence is not None and last_sequence is not None and sequence <= last_sequence)
+                        or (last_valid_frame_time is not None and frame.timestamp <= last_valid_frame_time)):
+                    frame = None
+                else:
+                    last_sequence = sequence
             if frame is not None:
                 if tracking_lost:
                     print_progress("Tracking recovered; processing latest commands.")
                     tracking_lost = False
-                last_valid_frame_time = loop_start
+                last_valid_frame_time = frame.timestamp
                 if recorder is not None:
                     recorder.record(frame, "teleop")
                 raw_result = mapper.step(frame.points)
@@ -1152,16 +1211,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     solver_test_recorder.write(frame.timestamp, raw_result, solver_observation)
                 else:
                     palm = output_result["palm_command"]
-                    solver_result = palm_solver.solve_motor_from_teleop(
-                        vertical=palm["vertical"], lateral=palm["lateral"],
-                        thumb_rotation_command=palm["thumb_rotation_command"])
+                    try:
+                        solver_result = palm_solver.solve_motor_from_teleop(
+                            vertical=palm["vertical"], lateral=palm["lateral"],
+                            thumb_rotation_command=palm["thumb_rotation_command"])
+                    except InwardPoseUnavailable as exc:
+                        if simulator is None:
+                            raise
+                        # No branch switching. The normal preview holds M1..3
+                        # together and can still advance the fingers and M4.
+                        solver_result = {"success": False, "status": "NO_SOLUTION",
+                                         "candidates": [], "candidate_branch_ids": [],
+                                         "required_branch": "plus_acos", "error": str(exc)}
                     proposal, execution, feedback = actuator_io.cycle(output_result, solver_result)
+                    if simulator is not None:
+                        # Replay follows the recorded clock, even in fast headless mode.
+                        # Live physics also advances between packets while tracking is lost.
+                        sim_time = frame.timestamp if args.replay_session else time.monotonic()
+                        simulator.update(sim_time, proposal, solver_result, hardware_config, execution)
                     if debug_logger is not None:
                         debug_logger.write_actuators(frame.timestamp, raw_result, solver_result,
-                                                     proposal, hardware_config,execution,feedback)
+                                                     proposal, hardware_config, execution, feedback,
+                                                     simulation=simulator.sample() if simulator else None)
                     if hardware_sender is not None and execution["latched_fault"] is not None:
                         raise RuntimeError(f"hardware send failed; no automatic retry: {execution['latched_fault']}")
-                if not args.solver_only and (args.print_every_frame or loop_start >= next_print):
+                if not args.solver_only and (args.print_every_frame or
+                                              (not args.headless and loop_start >= next_print)):
                     print_mapping_line(raw_result, "raw", include_features=True)
                     if command_filter is not None and args.print_filtered:
                         print_mapping_line(
@@ -1192,6 +1267,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 tracking_lost = True
                 print_progress("Tracking lost; holding the last valid command.")
 
+            if frame is None and simulator is not None and not args.replay_session:
+                simulator.hold(time.monotonic())
             sleep_time = playback_period - (time.monotonic() - loop_start)
             if sleep_time > 0.0 and not bool(getattr(stream, "no_wait", False)):
                 time.sleep(sleep_time)
@@ -1218,8 +1295,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     if hardware_sender is not None:
                         hardware_sender.stop()
                 finally:
-                    stream.stop()
+                    try:
+                        stream.stop()
+                    finally:
+                        if simulator is not None:
+                            simulator.close()
 
+    if simulator is not None and not simulator.frames:
+        return 1
     return 0
 
 

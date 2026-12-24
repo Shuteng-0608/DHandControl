@@ -1,0 +1,15 @@
+{
+  "palm": {
+    "arpha1": 0.0,
+    "arpha2": 0.0,
+    "arpha3": 0.0
+  },
+  "fingers": {
+    "index": 0.17,
+    "middle": 0.17,
+    "ring": 0.17,
+    "little": 0.17,
+    "thumb_root": -25.0,
+    "thumb_bend": 9.44
+  }
+}

@@ -36,6 +36,9 @@ TIP_INDICES = {
 }
 FINGER_NAMES = ("thumb", "index", "middle", "ring", "little")
 LONG_FINGERS = ("index", "middle", "ring", "little")
+# Same lower bounds for guided acquisition and reloading fixed calibration.
+# Distances in metres, angular spans in radians (M4 is stored in degrees).
+MIN_SPAN = {"curl": .08, "rotation": .06, "abduction": .06, "distance": .005}
 WRIST_INDEX = 0
 THUMB_BASE_INDEX = 1
 THUMB_PROXIMAL_INDEX = 2
@@ -162,11 +165,17 @@ class MappingCalibration:
         for finger in FINGER_NAMES:
             if not 0 <= self.curl_outward[finger] <= self.curl_open[finger] <= self.curl_closed[finger]:
                 raise ValueError(f"invalid outward/neutral/inward curl range for {finger}")
+            if self.curl_closed[finger] - self.curl_open[finger] <= MIN_SPAN["curl"]:
+                raise ValueError(f"insufficient inward curl span for {finger}")
         for finger in LONG_FINGERS:
             if not 0 <= self.opposition_closed_dist[finger] <= self.opposition_open_dist[finger] <= self.opposition_outward_dist[finger]:
                 raise ValueError(f"invalid inward/neutral/outward distance range for {finger}")
+            if self.opposition_open_dist[finger] - self.opposition_closed_dist[finger] <= MIN_SPAN["distance"]:
+                raise ValueError(f"insufficient opposition distance span for {finger}")
         if not self.thumb_rotation_outward <= self.thumb_rotation_open <= self.thumb_rotation_closed:
             raise ValueError("invalid outward/neutral/inward thumb rotation range")
+        if self.thumb_rotation_closed - self.thumb_rotation_open <= MIN_SPAN["rotation"]:
+            raise ValueError("insufficient inward thumb rotation span")
         if not 0 <= self.opposition_threshold < 1:
             raise ValueError("opposition_threshold must be within [0,1)")
         if not 0 <= self.motion_range_low_percentile < self.motion_range_high_percentile <= 100:
@@ -174,8 +183,10 @@ class MappingCalibration:
         if sum(max(value, 0) for value in self.power_grasp_weights.values()) <= 0:
             raise ValueError("power_grasp_weights must contain a positive weight")
         if self.thumb_abduction_endpoint_deg is not None:
-            if self.thumb_abduction_neutral_deg is None or abs(self.thumb_abduction_endpoint_deg-self.thumb_abduction_neutral_deg) < 1e-6:
-                raise ValueError("M4 endpoint requires a distinct natural reference")
+            if (self.thumb_abduction_neutral_deg is None or
+                    abs(np.radians(self.thumb_abduction_endpoint_deg - self.thumb_abduction_neutral_deg))
+                    <= MIN_SPAN["abduction"]):
+                raise ValueError("M4 endpoint requires a distinct natural reference and sufficient span")
 
     @property
     def has_thumb_abduction_calibration(self) -> bool:

@@ -1,0 +1,16 @@
+# Keep runtime resources despite broad parent ignore rules.
+!models/metamorphic_hand/meshes/*.obj
+
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+output/
+logs/
+*.log
+config/local/

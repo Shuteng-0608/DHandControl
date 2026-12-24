@@ -1,0 +1,169 @@
+{
+  "coordinate_reference": {
+    "version": "2026-12-22-axis-reference",
+    "thumb_root_zero_source_deg": 3.6434393493221626,
+    "basis": "Signed angle from MATLAB bend axis A*[0,0,1] to the CAD-reference bend axis about the thumb root axis; q_root = theta_source - reference. Numerical frame registration, not hardware calibration.",
+    "default_palm_input": "angles",
+    "workspace_mapping": "closing_only",
+    "workspace_branch": "plus_acos",
+    "palm_axis_version": "2026-12-23-inward",
+    "palm_axis_basis": "All six palm hinge axes negated after designer confirmation via user. Source angles, q mapping, limits, finger axes and zero assembly are unchanged.",
+    "matlab_palm_angles_from_model_q_signs": [
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      1
+    ],
+    "palm_workspace_version": "2026-12-24-closing-only",
+    "palm_source_bounds_deg": {
+      "arpha1": [
+        -23.6,
+        0.0
+      ],
+      "arpha2": [
+        0.0,
+        90.8
+      ],
+      "arpha3": [
+        -180.0,
+        0.0
+      ]
+    },
+    "palm_flat_angle_resolution_deg": 1e-06
+  },
+  "fits": {
+    "common": {
+      "reference_angles_rad": [
+        0.00296705972839036,
+        0.124828066098932,
+        0.338101212263047
+      ]
+    },
+    "little": {
+      "reference_angles_rad": [
+        0.00296705972839036,
+        0.0730663523581974,
+        0.449041414559751
+      ]
+    },
+    "thumb": {
+      "reference_angles_rad": [
+        0.164759081388265,
+        0.401334319671875
+      ]
+    }
+  },
+  "spatial_layout": {
+    "version": "2026-12-22-cad-axis-adapter",
+    "basis": "Projected current CAD-derived MuJoCo axes, using fixed original beta angles and the existing MATLAB planar layout formulas. This is software geometry registration, not new physical measurement.",
+    "L_mm": [
+      [
+        65.36939843381347,
+        80.96,
+        73.32,
+        74.17,
+        82.15
+      ],
+      [
+        12.358817417190362,
+        13.400580336660852,
+        15.665842297044307,
+        9.518538925128652,
+        9.536130063397977
+      ],
+      [
+        27.250450134097743,
+        45.0,
+        45.0,
+        45.0,
+        35.0
+      ],
+      [
+        52.5,
+        38.0,
+        38.0,
+        38.0,
+        29.5
+      ],
+      [
+        32.62,
+        27.29,
+        27.29,
+        27.29,
+        21.46
+      ]
+    ],
+    "BaseAngles_deg": [
+      [
+        99.04,
+        35.02,
+        12.199999999999998,
+        16.71,
+        39.68
+      ],
+      [
+        28.000447022339515,
+        9.998323354144341,
+        0.000209829336631739,
+        7.998280990779849,
+        16.999447952320335
+      ]
+    ],
+    "original_L_mm": [
+      [
+        65.56,
+        80.96,
+        73.32,
+        74.17,
+        82.15
+      ],
+      [
+        15.4,
+        13.75,
+        15.83,
+        9.55,
+        9.41
+      ],
+      [
+        27.25,
+        45.0,
+        45.0,
+        45.0,
+        35.0
+      ],
+      [
+        52.5,
+        38.0,
+        38.0,
+        38.0,
+        29.5
+      ],
+      [
+        32.62,
+        27.29,
+        27.29,
+        27.29,
+        21.46
+      ]
+    ],
+    "original_BaseAngles_deg": [
+      [
+        99.04,
+        35.02,
+        12.199999999999998,
+        16.71,
+        39.68
+      ],
+      [
+        28.0,
+        10.0,
+        0.0,
+        8.0,
+        17.0
+      ]
+    ],
+    "thumb_root_zero_source_deg": 3.6434393493221626
+  }
+}

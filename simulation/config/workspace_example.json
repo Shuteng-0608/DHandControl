@@ -1,0 +1,15 @@
+{
+  "palm": {
+    "u1": 0.5,
+    "u2": 0.5,
+    "u3": 0.5
+  },
+  "fingers": {
+    "index": 0.17,
+    "middle": 0.17,
+    "ring": 0.17,
+    "little": 0.17,
+    "thumb_root": -25.0,
+    "thumb_bend": 9.44
+  }
+}

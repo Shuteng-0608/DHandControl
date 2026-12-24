@@ -99,6 +99,7 @@ class SendOnlyTest(unittest.TestCase):
             mapping_result = result(curl=.5)
             mapping_result["palm_command"] = {"vertical":0., "lateral":0., "thumb_rotation_command":0.}
             with patch("mh6_teleop_run.VisionProHandStream", return_value=stream), \
+                    patch("mh6_teleop_run.time.monotonic", return_value=1.0), \
                     patch("mh6_teleop_run.HardwareSender", return_value=sender), \
                     patch("mh6_teleop_run.MH6HandMapper.step", return_value=mapping_result), \
                     patch("mh6_teleop_run.PalmSolverAdapter.solve_motor_from_teleop", return_value=roots()), \

@@ -1,6 +1,29 @@
-# MH6 右手遥操作 · One-way
+# MH6 右手遥操作与 MuJoCo 仿真
 
-本页对应 **`codex/teleop-atomic-oneway`**。电脑从 Apple Vision Pro（AVP）获取右手骨架，计算五指电缸 F1～F5、手掌 M1～M3 和拇指偏转 M4 的位置目标，通过 USB 转 RS485 发给 ESP32。运动循环使用 `atomic_oneway`，每帧发送一个 64 字节的九路报文。
+## 直接在 MuJoCo 运行
+
+`codex/mujoco-teleop` 分支包含完整仿真工程、模型和网格。已配置的 Ubuntu 主机可从桌面终端运行以下命令播放右手录制，无需机械手或头显。新环境请先在 Python 3.11 虚拟环境中运行 `python -m pip install -r requirements-mujoco.txt`。
+
+```bash
+cd ~/DHandControl
+./run_mujoco.sh
+```
+
+| 用途 | 从仓库根目录执行 |
+| --- | --- |
+| 远程无窗口检查 | `./run_mujoco.sh --headless` |
+| 握拳与方块接触 | `./run_mujoco.sh --interaction --replay recordings/grasp_01.npz` |
+| 实时 AVP 右手，地址换成头显当前 IP | `./run_mujoco.sh --avp-ip 192.168.8.141` |
+| 通过滑条或 JSON 控制 | `./run_mujoco.sh pose` |
+| 查看接触几何体 | `./run_mujoco.sh interaction --demo --show-collision` |
+
+主程序 `DHandControl/scripts/mh6_teleop_run.py` 新增 `--mujoco` 输出。仿真与真机发送互斥。使用上面的启动脚本会自动选择仿真环境。仅运行仿真时无需执行下方实机步骤。
+
+[完整仿真说明](simulation/README.md) · [移植验证记录](simulation/docs/INTEGRATION.md)
+
+## 原有控制器和实机操作
+
+以下实机流程沿用 **`codex/teleop-atomic-oneway`**。电脑从 Apple Vision Pro（AVP）获取右手骨架，计算五指电缸 F1～F5、手掌 M1～M3 和拇指偏转 M4 的位置目标，通过 USB 转 RS485 发给 ESP32。运动循环使用 `atomic_oneway`，每帧发送一个 64 字节的九路报文。
 
 **第一次装机先完成第 1、2 步。** 只用仓库里的文件就能验证环境、Mapping、Solver 和九路目标生成。准备好 AVP 后做第 3 步，连接机械手前看第 4 步。**只有第 5 步的命令会启动实机运动。**
 

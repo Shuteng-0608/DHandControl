@@ -173,6 +173,7 @@ class SolverTestRuntimeTest(unittest.TestCase):
             log = Path(folder) / "solver.jsonl"
             with (
                 patch("mh6_teleop_run.VisionProHandStream", return_value=stream),
+                patch("mh6_teleop_run.time.monotonic", return_value=100.1),
                 patch("mh6_teleop_run.MH6HandMapper.step", return_value=command(0, 0, 0)),
                 patch("mh6_teleop_run.print_mapping_line"),
                 redirect_stdout(io.StringIO()),
@@ -203,6 +204,7 @@ class SolverTestRuntimeTest(unittest.TestCase):
             session = Path(folder) / "hand.npz"
             with (
                 patch("mh6_teleop_run.VisionProHandStream", return_value=stream),
+                patch("mh6_teleop_run.time.monotonic", return_value=100.0),
                 patch("mh6_teleop_run.MH6HandMapper.step", return_value=command(0, 0, 0)),
                 patch("mh6_teleop_run.print_mapping_line"),
                 patch("mh6_solver_evaluation.Path.write_text", side_effect=OSError("disk full")),

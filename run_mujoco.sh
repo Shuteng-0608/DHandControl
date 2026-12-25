@@ -12,8 +12,7 @@ case "$mode" in
     teleop) entry=run_teleop.py ;;
 esac
 
-# Preserve explicit interpreter overrides. The oneway venv inherits DHand
-# and also supplies the optional Vision Pro SDK on the original workstation.
+# Explicit overrides take precedence over the activated Conda environment.
 selected="${DHAND_PYTHON:-}"
 if [[ "$mode" == teleop ]]; then
     selected="${DHAND_TELEOP_PYTHON:-$selected}"
@@ -25,8 +24,8 @@ if [[ -z "$selected" ]]; then
             imports="$imports; from avp_stream import VisionProStreamer"
         fi
     done
-    for candidate in "$project/.venv/bin/python" "$HOME/.venvs/dhand-oneway/bin/python" \
-                     python3 "$HOME/miniconda3/envs/DHand/bin/python"; do
+    for candidate in "${CONDA_PREFIX:-$HOME/miniconda3/envs/DHand}/bin/python" \
+                     "$HOME/miniconda3/envs/DHand/bin/python" "$project/.venv/bin/python" python3; do
         if "$candidate" -c "$imports" >/dev/null 2>&1; then
             selected="$candidate"
             break

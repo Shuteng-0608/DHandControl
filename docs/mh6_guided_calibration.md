@@ -6,7 +6,7 @@
 
 ## 直接使用
 
-在仓库根目录用已安装 AVP 依赖的环境执行，替换示例头显地址。此命令只采集人手标定。
+在仓库根目录运行 `conda activate DHand`，再执行下面的命令，替换示例头显地址。此命令只采集人手标定。
 
 ```bash
 python DHandControl/scripts/visionpro_session.py record \

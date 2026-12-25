@@ -6,7 +6,7 @@
 | --- | --- |
 | 没有头显，先看示例动作 | [准备环境](#prepare) → [播放示例](#demo) |
 | 第一次使用 Vision Pro | [右手追踪检查](#track) → [分阶段标定](#calibrate) → [实时控制](#live) |
-| 已有自己的标定文件 | [进入头显环境](#track) → [实时控制](#live) 或 [边操作边录制](#record)，不用重新标定 |
+| 已有自己的标定文件 | [检查右手追踪](#track) → [实时控制](#live) 或 [边操作边录制](#record)，不用重新标定 |
 | 已有轨迹，想重放或看关节角 | [检查与回放](#replay) → [读取轨迹数据](#data) |
 | 只想用滑条调角度 | [手动控制与 XML 查看器](simulation/README.md#手动控制和查看模型) |
 
@@ -16,7 +16,7 @@
 
 ### 已配好环境的 Ubuntu 主机
 
-在 Ubuntu 桌面上打开终端。手动控制、离线回放、检查录制和从已有标定录制导出参数都能用现成的 `DHand` 环境。每次新开终端先运行下面三行，确认最后一行输出 `codex/mujoco-teleop`。
+**离线仿真、Vision Pro 采集、标定、实时控制、录制和回放都使用同一个 Conda 环境 `DHand`。** 在 Ubuntu 桌面上打开终端，运行下面三行，确认最后一行输出 `codex/mujoco-teleop`。
 
 ```bash
 cd ~/DHandControl
@@ -24,29 +24,23 @@ conda activate DHand
 git branch --show-current
 ```
 
-在没有初始化 Conda 的 SSH 会话中，如果找不到 `conda`，先运行 `source ~/miniconda3/etc/profile.d/conda.sh`。本机的 `DHand` 已有 MuJoCo 3.3.7 和 NumPy 2.2.6。**需要连接头显时**，请按[第 3 步](#track)使用带采集库的环境。
+本机已安装 Python 3.11、MuJoCo 3.3.7、NumPy 2.2.6、SciPy 1.17.1 和 avp_stream 2.51。无需再切换环境或重复安装。SSH 会话若找不到 `conda`，先运行 `source ~/miniconda3/etc/profile.d/conda.sh`，再激活环境。
 
 <details>
 <summary>新电脑首次安装（Ubuntu，Python 3.11）</summary>
 
-已有本分支的源码时，直接进入仓库根目录，跳过克隆命令。
+先安装 Miniconda 或 Anaconda。已有本分支源码时，直接进入仓库根目录。已有 Python 3.11 的 `DHand` 环境时，跳过 `conda create`。
 
 ```bash
 git clone --branch codex/mujoco-teleop --single-branch https://github.com/Shuteng-0608/DHandControl.git
 cd DHandControl
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-mujoco.txt
-```
-
-要连接 Vision Pro，请再安装采集库。只回放已有录制可以跳过这一步。
-
-```bash
-python -m pip install -r requirements-avp.txt
+conda create -n DHand python=3.11 pip
+conda activate DHand
+python -m pip install -r requirements-dhand.txt
 python -m pip check
 ```
 
-下次在仓库根目录运行 `source .venv/bin/activate` 即可。模型、网格、配置、标定语音和示例录制都在仓库内。
+[requirements-dhand.txt](requirements-dhand.txt) 包含仿真、头显采集和控制器测试所需的 Python 包。原实机分支的 `environment.yml` 和 `requirements-teleop.txt` 使用 Python 3.12 的依赖组合，请勿混装到 `DHand`。模型、网格、配置、标定语音和示例录制都在仓库内。
 
 </details>
 
@@ -76,11 +70,10 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
 
 ## 3. 连接 Vision Pro 并检查右手
 
-本机的 `DHand` 缺少 `avp_stream`。已有的 `dhand-oneway` 虚拟环境复用了 `DHand` 的 Python 和 MuJoCo，同时提供头显采集库。**在本机使用头显时**，进入仓库后执行以下命令，接下来的标定、实时控制和录制都留在这个终端中。新电脑已在 `.venv` 安装头显依赖时，保持使用 `.venv` 即可。
+沿用第 1 步激活的 `DHand`，检查解释器路径包含 `envs/DHand`，并且能看到 `AVP OK`。这条命令只检查软件依赖，不连接头显。
 
 ```bash
-source ~/.venvs/dhand-oneway/bin/activate
-python -c "import mujoco; from avp_stream import VisionProStreamer; print('MuJoCo', mujoco.__version__, 'AVP OK')"
+python -c "import sys, mujoco, scipy; from avp_stream import VisionProStreamer; print(sys.executable, 'MuJoCo', mujoco.__version__, 'AVP OK')"
 ```
 
 1. 让电脑和头显接入能互相访问的网络。在头显打开 Tracking Streamer，允许手部追踪，保持应用运行。
@@ -167,7 +160,7 @@ python DHandControl/scripts/visionpro_session.py calibrate \
 
 ## 5. 复用标定，实时控制仿真
 
-确认当前终端已按[第 3 步](#track)启用头显采集环境。保持 Tracking Streamer 运行，先以自然位进入画面。使用自己的 `mapping.json` 会跳过标定，直接进入仿真。需要边操作边保存轨迹时，可跳到第 6 步。
+确认当前终端已激活 `DHand`，按[第 3 步](#track)检查右手追踪。保持 Tracking Streamer 运行，先以自然位进入画面。使用自己的 `mapping.json` 会跳过标定，直接进入仿真。需要边操作边保存轨迹时，可跳到第 6 步。
 
 ```bash
 python DHandControl/scripts/mh6_teleop_run.py --mujoco \
@@ -299,7 +292,7 @@ PY
 | 现象 | 处理方法 |
 | --- | --- |
 | 启动后只有文字，还没出现窗口 | 单独标定不会开窗口。首次直接遥操作要先完成标定。另检查是否使用了 `--headless` |
-| `No module named avp_stream` | 本机在 `DHand` 中只能离线使用，按[第 3 步](#track)切换环境后再次检查导入 |
+| `No module named avp_stream` | 先用 `conda activate DHand`，检查 `which python`。若仍缺包，在仓库根目录运行 `python -m pip install -r requirements-dhand.txt`，再按[第 3 步](#track)检查导入 |
 | 提示没有显示器 | 用 Ubuntu 桌面终端，或给回放命令加 `--headless` |
 | `Tracking lost` | 保持右手可见并检查网络。默认 250 毫秒没有新有效帧后保持上一目标，恢复时显示 `Tracking recovered` |
 | 标定提示跨度不足或返回自然位失败 | 动作到位后保持，分开做拇指内旋和抬起。回到最初放松姿态，按[第 4 步](#calibrate)处理 |

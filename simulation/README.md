@@ -2,7 +2,7 @@
 
 第一次使用头显时请按仓库首页的[启动检查](../README.md#track)、[标定步骤](../README.md#calibrate)、[轨迹录制](../README.md#record)和[回放检查](../README.md#replay)操作。这里集中说明各个 Python 入口和仿真参数。
 
-在已配置的 Ubuntu 主机上，离线仿真和回放直接使用 Conda 环境 `DHand`。第一次在其他机器上使用请先看[环境和测试](#环境和测试)。
+在已配置的 Ubuntu 主机上，仿真、回放、Vision Pro 采集和标定都使用 Conda 环境 `DHand`。第一次在其他机器上使用请先看[环境和测试](#环境和测试)。
 
 ```bash
 cd ~/DHandControl
@@ -42,11 +42,10 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --headless
 
 ## Vision Pro 实时控制
 
-本机的 `DHand` 已具备离线仿真依赖。实时右手采集还需要 `avp_stream`，在同一个终端中启用已配置的虚拟环境。
+保持页首的 `DHand` 环境，检查解释器和采集库。
 
 ```bash
-source ~/.venvs/dhand-oneway/bin/activate
-python -c "import mujoco; from avp_stream import VisionProStreamer; print('MuJoCo', mujoco.__version__, 'AVP OK')"
+python -c "import sys, mujoco, scipy; from avp_stream import VisionProStreamer; print(sys.executable, 'MuJoCo', mujoco.__version__, 'AVP OK')"
 ```
 
 在头显中启动 Tracking Streamer，确保电脑与头显网络互通。以下是首页第 5 步的直接标定方式。若按首页第 4 步单独标定过，直接用第二条命令，并把 `user02` 换成 `user01`。把示例地址替换成头显实际 IP。`--avp-ip` 和 `--replay-session` 只能选一个。
@@ -126,23 +125,19 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction --headless 
 
 ## 环境和测试
 
-这台 Ubuntu 主机离线使用页首的 `DHand` 环境即可。新机器先进入仓库根目录并创建独立环境。
+这台 Ubuntu 主机已装好全部依赖，可直接运行测试。新机器在仓库根目录执行下面的命令，已有 Python 3.11 的 `DHand` 环境时跳过第一行。
 
 ```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-mujoco.txt
-# 仅实时 AVP 需要
-python -m pip install -r requirements-avp.txt
-python -m unittest discover -s simulation/tests
+conda create -n DHand python=3.11 pip
+conda activate DHand
+python -m pip install -r requirements-dhand.txt
+python -m pip check
 ```
 
-在上面新建的环境中，后续每次打开终端请用 `source .venv/bin/activate`。
-
-本机完整测试使用 `~/.venvs/dhand-oneway/bin/python`，该环境还提供控制器离线测试需要的 SciPy、串口协议库等。原有硬件固件单元测试需 g++，在本机离线使用模拟驱动执行。
+下次打开终端只需重新激活 `DHand`。控制器测试中的固件用例还需 g++，使用模拟驱动离线执行。
 
 ```bash
-source ~/.venvs/dhand-oneway/bin/activate
+conda activate DHand
 python -m unittest discover -s DHandControl/tests
 python -m unittest discover -s simulation/tests
 ```

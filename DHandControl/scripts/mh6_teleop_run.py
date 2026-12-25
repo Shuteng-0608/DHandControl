@@ -978,6 +978,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             loop=args.replay_loop,
             no_wait=args.replay_no_wait,
             hand=args.hand,
+            relative_timestamps=args.mujoco,
         )
         if args.replay_session
         else VisionProHandStream(

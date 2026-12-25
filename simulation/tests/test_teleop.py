@@ -203,6 +203,34 @@ class MuJoCoBridgeTest(unittest.TestCase):
             self.assertEqual(len(log.read_text().splitlines()), 3)
             stream.stop.assert_called_once()
 
+    def test_contact_replay_uses_recorded_time_even_after_long_uptime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"thirty_hz.npz"
+            source = ReplayHandStream(short_replay(directory), no_wait=True)
+            source.start()
+            source.set_phase("teleop")
+            recorder = HandSessionRecorder(path)
+            for i in range(7):
+                frame = source.get_latest_frame()
+                frame.timestamp = i / 30
+                recorder.record(frame, "teleop")
+            recorder.save()
+            source.stop()
+            samples = []
+            for uptime in (100., 531342.):
+                log = path.with_suffix(".jsonl")
+                with patch("mh6_hand_session.time.monotonic", return_value=uptime), \
+                        redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(["--mujoco", "--headless", "--interaction",
+                                           "--replay-session", str(path), "--debug-log", str(log)]), 0)
+                rows = [json.loads(line) for line in log.read_text().splitlines()]
+                self.assertEqual(len(rows), 7)
+                # At 30 Hz, every third sample lands exactly on a 0.5 ms step.
+                for i in (3, 6):
+                    self.assertAlmostEqual(rows[i]["simulation"]["time_s"], i / 30, places=10)
+                samples.append([row["simulation"] for row in rows])
+            self.assertEqual(samples[0], samples[1])
+
     def test_entry_from_a_different_working_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             session = short_replay(directory)

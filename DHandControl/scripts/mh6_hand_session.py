@@ -116,6 +116,7 @@ class ReplayHandStream:
         loop: bool = False,
         no_wait: bool = False,
         hand: Optional[str] = None,
+        relative_timestamps: bool = False,
     ) -> None:
         if not np.isfinite(speed) or speed <= 0.0:
             raise ValueError("replay speed must be finite and positive")
@@ -125,6 +126,7 @@ class ReplayHandStream:
         self.speed = float(speed)
         self.loop = bool(loop)
         self.no_wait = bool(no_wait)
+        self.relative_timestamps = relative_timestamps
         self.hand = hand
         self.timestamps: Optional[np.ndarray] = None
         self.transforms: Optional[np.ndarray] = None
@@ -254,9 +256,10 @@ class ReplayHandStream:
 
         frame_index = int(self._phase_indices[selected_cursor])
         relative_time = float(self._phase_times[selected_cursor]) / self.speed
-        frame_timestamp = (
-            float(self._timeline_start) + self._timeline_offset + relative_time
-        )
+        # Pacing still follows the monotonic clock. For physics, adding the
+        # host's uptime can round an exact step boundary into the prior step.
+        origin = 0.0 if self.relative_timestamps else float(self._timeline_start)
+        frame_timestamp = origin + self._timeline_offset + relative_time
         transforms = self.transforms[frame_index].copy()
         return VisionProHandFrame(
             points=transforms[:, :3, 3].copy(),

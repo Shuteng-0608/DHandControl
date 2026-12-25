@@ -48,7 +48,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    record = commands.add_parser("record", help="Record AVP hand transforms only")
+    record = commands.add_parser("record", help="Record AVP hand transforms and optionally the head pose")
+    record.add_argument("--record-head", action="store_true",
+                        help="Include the synchronized 4x4 head pose for first-person replay (no video or audio).")
     record.add_argument("--avp-ip", required=True, help="Vision Pro IP address or room code")
     record.add_argument("--output", required=True, help="Output compressed NPZ session")
     record.add_argument("--hand", choices=("left", "right"), default="right")
@@ -211,7 +213,7 @@ def record_session(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 2
     stream = VisionProHandStream(args.avp_ip, hand=args.hand, origin=args.origin)
-    recorder = HandSessionRecorder(str(path), metadata={
+    recorder = HandSessionRecorder(str(path), record_head=args.record_head, metadata={
         "source": "visionpro_session",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "hand": args.hand,
@@ -276,6 +278,8 @@ def record_session(args: argparse.Namespace) -> int:
                 status = status or 1
             else:
                 print(f"Saved {len(recorder.timestamps)} frames: {saved_path}")
+                if recorder.heads is not None:
+                    print(f"Head poses: {sum(h is not None for h in recorder.heads)}/{len(recorder.heads)}")
                 required = set(stages_for_protocol(recorder.metadata["calibration_protocol"])) if staged else set(RECORDING_MODES[args.mode])
                 if staged and args.mode == "full": required.add("teleop")
                 missing = sorted(required - set(recorder.phases))
@@ -342,6 +346,12 @@ def session_info(path: str) -> int:
         stream.start()
         print(f"Session: {stream.path}")
         print(f"Frames: {len(stream.timestamps)}; hands: {', '.join(np.unique(stream.hands))}")
+        actions = stream.phases == "teleop"
+        if np.any(actions):
+            span = np.ptp(stream.transforms[actions, 0, :3, 3], axis=0)
+            print("Wrist span XYZ (m):", np.array2string(span, precision=3))
+            valid = int(stream.head_valid[actions].sum()) if stream.head_valid is not None else 0
+            print(f"Head poses (teleop): {valid}/{int(actions.sum())}")
         for phase in SESSION_PHASES:
             timestamps = stream.timestamps[stream.phases == phase]
             span = float(timestamps[-1] - timestamps[0]) if len(timestamps) else 0.0

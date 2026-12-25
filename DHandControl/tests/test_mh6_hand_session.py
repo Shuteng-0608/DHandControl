@@ -28,6 +28,48 @@ def make_frame(timestamp, marker, hand="right"):
 
 
 class HandSessionRoundTripTest(unittest.TestCase):
+    def test_head_pose_is_optional_aligned_and_copied(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for enabled in (True, False):
+                path = Path(directory) / f"head-{enabled}.npz"
+                recorder = HandSessionRecorder(path, record_head=enabled)
+                for i in range(4):
+                    frame = make_frame(i * .04, i)
+                    if i != 2:
+                        frame.head = np.eye(4)
+                        frame.head[0, 3] = .1*i
+                    recorder.record(frame, "neutral" if i == 0 else "teleop")
+                    if frame.head is not None:
+                        frame.head[:] = 0.
+                    if i == 1:
+                        recorder.save(finalize=False)
+                recorder.save()
+                with np.load(path, allow_pickle=False) as src:
+                    self.assertEqual("head_transforms" in src, enabled)
+                    self.assertEqual("head_valid" in src, enabled)
+                replay = ReplayHandStream(path, no_wait=True)
+                replay.start()
+                replay.set_phase("teleop")
+                for i in range(1, 4):
+                    frame = replay.get_latest_frame()
+                    self.assertEqual(frame.points[0, 0], i)
+                    if enabled and i != 2:
+                        self.assertAlmostEqual(frame.head[0, 3], .1*i)
+                    else:
+                        self.assertIsNone(frame.head)
+
+    def test_misaligned_head_poses_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.npz"
+            recorder = HandSessionRecorder(path)
+            recorder.record(make_frame(0, 0), "teleop")
+            recorder.save()
+            with np.load(path, allow_pickle=False) as src:
+                data = dict(src)
+            np.savez(path, **data, head_transforms=np.zeros((2, 4, 4)), head_valid=[True])
+            with self.assertRaisesRegex(RuntimeError, "head poses"):
+                ReplayHandStream(path).start()
+
     def test_realtime_loop_waits_for_the_recorded_boundary_interval(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "loop-timing.npz"

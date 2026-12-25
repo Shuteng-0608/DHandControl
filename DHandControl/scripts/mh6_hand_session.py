@@ -27,13 +27,14 @@ SESSION_PHASES = ("neutral", "range", "teleop", *M4_SEPARATE_CALIBRATION_PHASES[
 class HandSessionRecorder:
     """Collect raw hand transforms and atomically save a compressed NPZ session."""
 
-    def __init__(self, path: str, metadata: Optional[Dict] = None) -> None:
+    def __init__(self, path: str, metadata: Optional[Dict] = None, *, record_head=False) -> None:
         self.path = Path(path).expanduser()
         self.metadata = dict(metadata or {})
         self.timestamps: List[float] = []
         self.transforms: List[np.ndarray] = []
         self.phases: List[str] = []
         self.hands: List[str] = []
+        self.heads = [] if record_head else None
         self._first_timestamp: Optional[float] = None
         self.saved = False
 
@@ -58,6 +59,12 @@ class HandSessionRecorder:
         self.transforms.append(transforms.copy())
         self.phases.append(phase)
         self.hands.append(str(frame.hand))
+        if self.heads is not None:
+            head = getattr(frame, "head", None)
+            if head is not None and np.shape(head) == (4, 4) and np.isfinite(head).all():
+                self.heads.append(np.array(head, dtype=float, copy=True))
+            else:
+                self.heads.append(None)
 
     def save(self, *, finalize: bool = True) -> Optional[Path]:
         """Atomically save; a non-final checkpoint permits later teleop frames."""
@@ -83,6 +90,11 @@ class HandSessionRecorder:
             "hands": np.asarray(self.hands, dtype="U8"),
             "metadata_json": np.asarray(json.dumps(metadata, ensure_ascii=False)),
         }
+
+        # Optional arrays keep v1 hand-only files and readers compatible.
+        if self.heads is not None and any(h is not None for h in self.heads):
+            arrays["head_valid"] = np.array([h is not None for h in self.heads], dtype=bool)
+            arrays["head_transforms"] = np.stack([np.eye(4) if h is None else h for h in self.heads])
 
         temporary_path = None
         try:
@@ -132,6 +144,7 @@ class ReplayHandStream:
         self.transforms: Optional[np.ndarray] = None
         self.phases: Optional[np.ndarray] = None
         self.hands: Optional[np.ndarray] = None
+        self.heads = self.head_valid = None
         self.metadata: Dict = {}
         self.current_phase: Optional[str] = None
         self._phase_indices = np.empty(0, dtype=int)
@@ -154,6 +167,10 @@ class ReplayHandStream:
                 self.transforms = np.asarray(archive["transforms"], dtype=float)
                 self.phases = np.asarray(archive["phases"], dtype=str)
                 self.hands = np.asarray(archive["hands"], dtype=str)
+                self.heads = self.head_valid = None
+                if "head_transforms" in archive or "head_valid" in archive:
+                    self.heads = np.asarray(archive["head_transforms"], dtype=float)
+                    self.head_valid = np.asarray(archive["head_valid"])
                 metadata_text = str(np.asarray(archive["metadata_json"]).item())
                 self.metadata = json.loads(metadata_text)
         except RuntimeError:
@@ -170,6 +187,11 @@ class ReplayHandStream:
             raise RuntimeError("replay transforms have an invalid shape")
         if len(self.phases) != count or len(self.hands) != count:
             raise RuntimeError("replay frame arrays have inconsistent lengths")
+        if self.heads is not None and (
+            self.heads.shape != (count, 4, 4) or not np.isfinite(self.heads).all()
+            or self.head_valid.shape != (count,) or self.head_valid.dtype != np.bool_
+        ):
+            raise RuntimeError("replay head poses or validity mask are invalid")
         if count == 0 or not np.all(np.isfinite(self.transforms)):
             raise RuntimeError("replay session contains no valid frames")
         if not np.all(np.isfinite(self.timestamps)):
@@ -266,6 +288,8 @@ class ReplayHandStream:
             transforms=transforms,
             timestamp=frame_timestamp,
             hand=str(self.hands[frame_index]),
+            head=(self.heads[frame_index].copy()
+                  if self.heads is not None and self.head_valid[frame_index] else None),
         )
 
     def get_latest_transforms(self) -> Optional[np.ndarray]:

@@ -56,6 +56,23 @@ class SourceFramesTest(unittest.TestCase):
         self.assertTrue(self.sdk.closed)
         self.assertIsNone(self.stream.get_latest_frame())
 
+    def test_head_pose_uses_same_publication_and_no_stale_fallback(self):
+        h = np.eye(4)
+        h[2, 3] = 1.4
+        self.sdk.latest = {"right": self.data, "head": h}
+        frame = self.stream.get_latest_frame()
+        self.assertEqual(self.stream.latest_head[0], frame.timestamp)
+        h[:] = 0.
+        self.assertAlmostEqual(frame.head[2, 3], 1.4)
+        self.sdk.latest = {"right": self.data, "head": h}
+        self.assertIsNone(self.stream.get_latest_frame().head)
+        self.assertIsNone(self.stream.latest_head)
+        self.sdk.latest = {"right": np.zeros_like(self.data), "head": np.eye(4)}
+        self.assertIsNone(self.stream.get_latest_frame())
+        np.testing.assert_array_equal(self.stream.latest_head[1], np.eye(4))
+        self.sdk.publish(self.data)
+        self.assertIsNone(self.stream.get_latest_frame().head)
+
     def test_timestamp_is_receipt_not_read_time(self):
         self.sdk.publish(self.data)
         self.clock.sleep(.12)

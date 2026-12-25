@@ -206,15 +206,17 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
 2. 先放松约一秒，再握拳、保持、张开或完成需要的动作。只看姿态时可去掉 `--interaction`。
 3. 回到自然位，在终端按 **Ctrl+C 一次**。等待 `Saved hand session` 和 `MuJoCo summary` 出现，确认文件路径后再关终端。未收到有效帧时不会生成动作 NPZ。
 
-### 只采集头显骨架，定时录 30 秒
+### 不启动仿真，单独录制右手和头部运动
 
-不需要仿真窗口时，用独立录制程序。默认准备 3 秒，看到 `Recording teleop` 后开始，30 秒后自动保存。去掉 `--duration 30` 可改用 Ctrl+C 手动结束。此命令不计算关节角，之后可在回放时加 `--debug-log` 得到仿真轨迹。
+用这条命令可以给离线测试录一段数据，无需事先标定。默认准备 3 秒，看到 `Recording teleop` 后开始，30 秒后自动保存。去掉 `--duration 30` 可改用 Ctrl+C 手动结束。默认只保存手部骨架，下面的 `--record-head` 会同时保存每个有效手部帧对应的头部位姿。它不采集视频或音频。录制文件包含空间轨迹，建议留在本机。
 
 ```bash
 python DHandControl/scripts/visionpro_session.py record \
-  --avp-ip 192.168.8.141 --mode teleop --rate 30 --duration 30 \
+  --avp-ip 192.168.8.141 --mode teleop --rate 30 --duration 30 --record-head \
   --output results/mujoco/user01/timed01.npz
 ```
+
+建议先保持头和右手静止 2 秒，再左右、前后、上下各移动手腕约 15 厘米，转腕、握拳、张开。最后让右手保持在视野内且尽量不动，左右转头并低头。用第 7 步的 `info` 命令检查这个 NPZ。`Wrist span XYZ (m)` 是各方向的移动范围，`Head poses (teleop)` 是有效头部帧数与动作总帧数。没有头部数据时手部轨迹仍可单独回放。
 
 <a id="replay"></a>
 

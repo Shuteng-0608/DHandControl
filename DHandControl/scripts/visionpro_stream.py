@@ -23,6 +23,7 @@ class VisionProHandFrame:
     timestamp: float
     hand: str
     sequence: Optional[int] = None
+    head: Optional[np.ndarray] = None
 
 
 class ReceivedUpdates:
@@ -67,6 +68,7 @@ class VisionProHandStream:
         self.max_frame_age = max_frame_age
         self._sequence = 0
         self._received_at = None
+        self._head = None
         self.streamer: Optional[Any] = None
 
     def start(self) -> None:
@@ -83,6 +85,7 @@ class VisionProHandStream:
 
         self._sequence = 0
         self._received_at = None
+        self._head = None
         self.streamer = StampedStreamer(ip=self.avp_ip, origin=self.origin, record=False)
 
     def stop(self) -> None:
@@ -114,7 +117,25 @@ class VisionProHandStream:
         if not 0. <= time.monotonic() - timestamp < self.max_frame_age:
             return None
         self._received_at = timestamp
+        # Read head and skeleton from one SDK snapshot. A second get_latest
+        # could pair the hand with a newer camera pose.
+        self._head = None
+        head = getattr(data, "head", None)
+        if head is not None:
+            head = np.asarray(head, dtype=float)
+            if (head.shape == (4, 4) and np.isfinite(head).all()
+                    and np.allclose(head[3], [0., 0., 0., 1.], atol=1e-5)
+                    and np.linalg.det(head[:3, :3]) > 0
+                    and np.allclose(head[:3, :3].T @ head[:3, :3], np.eye(3), atol=2e-3)):
+                self._head = head.copy()
         return data
+
+    @property
+    def latest_head(self):
+        """A head sample may still be available when the hand leaves the view."""
+        if self.streamer is None or self._head is None:
+            return None
+        return self._received_at, self._head
 
     def get_latest_transforms(self) -> Optional[np.ndarray]:
         data = self.get_latest_raw()
@@ -157,6 +178,7 @@ class VisionProHandStream:
             timestamp=self._received_at,
             hand=self.hand,
             sequence=self._sequence,
+            head=self._head,
         )
 
     @staticmethod

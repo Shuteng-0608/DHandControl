@@ -13,11 +13,14 @@ conda activate DHand
 
 ## 运行控制器并回放
 
-`DHandControl/scripts/mh6_teleop_run.py` 负责接收骨架、应用人手标定、滤波和求解。`--mujoco` 将控制器的九路位置目标送进仿真。下列三条命令任选一条。
+`DHandControl/scripts/mh6_teleop_run.py` 负责接收骨架、应用人手标定、滤波和求解。`--mujoco` 将控制器的九路位置目标送进仿真。下列命令任选一条。
 
 ```bash
 # 默认播放约 30 秒，显示 21 个关节的解析姿态
 python DHandControl/scripts/mh6_teleop_run.py --mujoco
+
+# 第一视角抓放示例，整手随腕部移动，相机随头部移动
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --first-person
 
 # 选择握拳录制和对应标定，在有方块的场景中计算接触
 python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
@@ -30,7 +33,11 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --headless
 
 | 参数 | 作用 |
 | --- | --- |
-| `--replay-session` | 选择输入录制。默认 `recordings/teleop_01.npz`，也可换成握拳、对指或三指捏取录制 |
+| `--replay-session` | 选择输入录制。默认 `recordings/teleop_01.npz`，第一视角默认 `recordings/first_person_demo.npz` |
+| `--follow-wrist` | 从第一帧开始跟随右腕的位置与旋转。用 `--follow-wrist position` 只平移。可以加 `--interaction` |
+| `--wrist-scale 0.5` | 手腕平移增益。默认 1，此例将位移减半。转角和手指映射不变 |
+| `--first-person` | 工作台、碰撞、腕部跟随和头部视角。缺少头部数据时使用固定相机 |
+| `--avp-video` | 将第一视角视频送到实时 `--avp-ip`，详见[回传步骤](../README.md#avp-video)。默认关闭，不能与录制回放同用 |
 | `--mapping-calibration` | 读取标定 JSON。回放时默认 `recordings/mapping_guided_02.json`，实时输入时省略可重新标定 |
 | `--interaction` | 让执行器驱动关节并计算接触。可加 `--show-collision` 显示碰撞几何体 |
 | `--headless` | 不开窗口。回放时跳过等待，保留录制时间间隔用于仿真 |
@@ -41,6 +48,8 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --headless
 可用 `--calibration-session` 从标定录制中读取参数。旧版标定缺少 M4 时会保持 M4 初值，汇总的 `unconfigured` 会列出缺失字段。要查看控制器的全部选项，运行 `python DHandControl/scripts/mh6_teleop_run.py --help`。
 
 ## Vision Pro 实时控制
+
+首次使用请先看[实时右腕和视角](../README.md#wrist)。工作台示例将橙色方块放在初始手位左侧，绿色平台再向左约 16 厘米。桌面网格间距 5 厘米。第一帧设定起始手位和视角，启动后先保持自然姿态再移动。`--first-person` 不会自动把画面发到头显。
 
 保持页首的 `DHand` 环境，检查解释器和采集库。
 
@@ -66,6 +75,8 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
 按提示完成自然位、握拳、拇指掌内转动、拇指抬离掌面、四组对指和自然位复核。可用 `--no-calibration-voice` 只看文字。使用 `--rate 30` 等参数设置目标采样率，`--record-session results/mujoco/user02/take01.npz` 可另存输入。保存标定或录制时请用新文件名。按 Ctrl+C 退出后检查终端的保存提示。示例标定来自既有 v3 录制，建议实时用自己的 v4 分阶段标定。
 
 实时输入按本机接收时间检查新鲜度。重复读取 SDK 的同一包不会增加标定样本或触发控制。默认 250 ms 后显示失追并保持上一条目标，恢复后沿用原滤波与跳变限制。接触模式仍在上一目标下积分。设备持续发送内容相同的新包与静止手势无法仅凭坐标区分。
+
+单独保存轨迹使用 [`visionpro_session.py record --record-head`](../README.md#record)。每个有效手部帧可保存对应的头部位姿，不录音或录屏。离线测试用 [`--replay-session`](../README.md#replay) 替换 `--avp-ip`，去掉 `--avp-video` 和录制输出参数。保留同一标定和场景配置。
 
 ## 手动控制和查看模型
 

@@ -61,10 +61,18 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--avp-ip", help="IP address of the Apple Vision Pro device")
     simulation = parser.add_argument_group("MuJoCo simulation (exclusive of hardware output)")
     simulation.add_argument("--mujoco", action="store_true",
-                            help="Drive the local model from guarded previews. Default input: teleop_01.npz.")
+                            help="Drive the local model from guarded previews. Defaults to offline replay.")
     simulation.add_argument("--headless", action="store_true", help="No viewer; fast replay with --mujoco.")
     simulation.add_argument("--interaction", action="store_true", help="Use actuator dynamics and the free cube.")
     simulation.add_argument("--show-collision", action="store_true", help="Show contact proxies with --interaction.")
+    simulation.add_argument("--follow-wrist", nargs="?", choices=("pose", "position"), const="pose",
+                            help="Follow the right wrist relative to the first frame (default: position + rotation).")
+    simulation.add_argument("--wrist-scale", type=float,
+                            help="Translation gain for --follow-wrist or --first-person (default: 1).")
+    simulation.add_argument("--first-person", action="store_true",
+                            help="Head and wrist tracking at the contact table. Default replay: first_person_demo.npz.")
+    simulation.add_argument("--avp-video", action="store_true",
+                            help="Send the first-person view to the live --avp-ip via WebRTC (mono, 960x540).")
     parser.add_argument("--hand", choices=("right",), default="right")
     parser.add_argument("--origin", choices=("avp", "sim"), default="avp")
     parser.add_argument("--rate", type=float, default=30.0,
@@ -788,6 +796,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
 
     if args.mujoco:
+        if args.avp_video:
+            if not args.avp_ip or args.replay_session:
+                print("ERROR: --avp-video requires live --avp-ip and cannot use replay")
+                return 2
+            args.first_person = True
+        if args.first_person:
+            args.follow_wrist = args.follow_wrist or "pose"
+            args.interaction = True
+        if args.wrist_scale is not None and (
+                not args.follow_wrist or not math.isfinite(args.wrist_scale) or args.wrist_scale <= 0):
+            print("ERROR: --wrist-scale requires wrist tracking and a finite positive value")
+            return 2
+        args.wrist_scale = args.wrist_scale or 1.
         if args.enable_hardware or args.solver_only:
             print("ERROR: --mujoco cannot be combined with --enable-hardware or --solver-only")
             return 2
@@ -799,15 +820,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print("ERROR: live recording with --mujoco requires --avp-ip")
                 return 2
             recordings = Path(__file__).resolve().parents[2] / "recordings"
-            args.replay_session = args.replay_session or str(recordings / "teleop_01.npz")
+            demo = "first_person_demo.npz" if args.first_person else "teleop_01.npz"
+            args.replay_session = args.replay_session or str(recordings / demo)
             if not (args.mapping_calibration or args.calibration_session or args.use_default_calibration):
                 args.mapping_calibration = str(recordings / "mapping_guided_02.json")
             args.replay_no_wait |= args.headless
         if args.show_collision and not args.interaction:
             print("ERROR: --show-collision requires --interaction")
             return 2
-    elif args.headless or args.interaction or args.show_collision:
-        print("ERROR: --headless, --interaction and --show-collision require --mujoco")
+    elif (args.headless or args.interaction or args.show_collision or args.follow_wrist
+          or args.first_person or args.avp_video or args.wrist_scale is not None):
+        print("ERROR: simulation options require --mujoco")
         return 2
 
     def print_progress(*values) -> None:
@@ -966,7 +989,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         try:
             from mh6_mujoco import MuJoCoHand
             simulator = MuJoCoHand(headless=args.headless, interaction=args.interaction,
-                                   show_collision=args.show_collision)
+                                   show_collision=args.show_collision,
+                                   follow_wrist=args.follow_wrist, wrist_scale=args.wrist_scale,
+                                   first_person=args.first_person,
+                                   tracking_timeout=args.tracking_timeout / (
+                                       args.replay_speed if args.replay_session else 1.))
         except (ImportError, RuntimeError, OSError, ValueError) as exc:
             print(f"ERROR: MuJoCo initialization failed: {exc}")
             return 2
@@ -991,7 +1018,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     recorder = (
         HandSessionRecorder(
             args.record_session,
+            record_head=args.first_person,
             metadata={
+                **({"follow_wrist": args.follow_wrist, "wrist_scale": args.wrist_scale,
+                    "first_person": args.first_person, "tracking_timeout": args.tracking_timeout}
+                   if args.follow_wrist else {}),
                 "hand": args.hand,
                 "origin": args.origin,
                 "rate": args.rate,
@@ -1160,6 +1191,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         if simulator is not None:
             simulator.open()
+            if args.avp_video:
+                simulator.start_video(stream.streamer)
         if hardware_sender is not None:
             print("HARDWARE SEND-ONLY: using operator-confirmed initial positions; no startup move or motor feedback polling.")
             print("Startup clears five finger errors. Ctrl+C closes the connection; it does not stop an in-progress move.")
@@ -1229,7 +1262,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         # Replay follows the recorded clock, even in fast headless mode.
                         # Live physics also advances between packets while tracking is lost.
                         sim_time = frame.timestamp if args.replay_session else time.monotonic()
-                        simulator.update(sim_time, proposal, solver_result, hardware_config, execution)
+                        simulator.update(sim_time, proposal, solver_result, hardware_config, execution,
+                                         frame=frame)
                     if debug_logger is not None:
                         debug_logger.write_actuators(frame.timestamp, raw_result, solver_result,
                                                      proposal, hardware_config, execution, feedback,
@@ -1269,7 +1303,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print_progress("Tracking lost; holding the last valid command.")
 
             if frame is None and simulator is not None and not args.replay_session:
-                simulator.hold(time.monotonic())
+                if args.first_person:
+                    simulator.hold(time.monotonic(), head_sample=stream.latest_head)
+                else:
+                    simulator.hold(time.monotonic())
             sleep_time = playback_period - (time.monotonic() - loop_start)
             if sleep_time > 0.0 and not bool(getattr(stream, "no_wait", False)):
                 time.sleep(sleep_time)

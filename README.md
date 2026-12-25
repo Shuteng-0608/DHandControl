@@ -5,7 +5,9 @@
 | 想做什么 | 从哪里开始 |
 | --- | --- |
 | 没有头显，先看示例动作 | [准备环境](#prepare) → [播放示例](#demo) |
+| 想看整只手移动、抓起方块 | [第一视角离线示例](#workbench) |
 | 第一次使用 Vision Pro | [右手追踪检查](#track) → [分阶段标定](#calibrate) → [实时控制](#live) |
+| 用手腕移动整只手、转头观察或把画面传回头显 | [右腕跟随与第一视角](#wrist) → [头显回传](#avp-video) |
 | 已有自己的标定文件 | [检查右手追踪](#track) → [实时控制](#live) 或 [边操作边录制](#record)，不用重新标定 |
 | 已有轨迹，想重放或看关节角 | [检查与回放](#replay) → [读取轨迹数据](#data) |
 | 只想用滑条调角度 | [手动控制与 XML 查看器](simulation/README.md#手动控制和查看模型) |
@@ -65,6 +67,18 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
 检查终端末尾的 `MuJoCo summary`。这段握拳示例应有 `frames` 为 599、`joints_moved` 为 21、`bridge_rejected_frames` 为 0、`hardware_enabled` 为 `false`。接触模式下 `interaction.hand_object_contact_samples` 大于 0 表示手碰到了方块。
 
 **通过 SSH 运行**时，没有图形桌面可在命令末尾加 `--headless`。回放会跳过等待，仍用录制时间间隔计算运动。在已登录图形桌面的这台 Ubuntu 上，也可以用 `DISPLAY=:0 python DHandControl/scripts/mh6_teleop_run.py --mujoco` 把窗口显示在 Ubuntu 显示器上。
+
+<a id="workbench"></a>
+
+### 体验第一视角工作台
+
+完成第 1 步后，直接在 Ubuntu 桌面终端运行。无需头显、个人标定或网络。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --first-person
+```
+
+默认播放 [first_person_demo.npz](recordings/first_person_demo.npz)，约 15 秒。先看右腕抬起并转动，再看机械手握住橙色方块、提起、左移约 16 厘米、放到绿色平台上并松开。手指来自仓库的 `grasp_01.npz`，手腕与头部位姿为合成轨迹。方块是自由物体，运动由接触和重力产生。原速回放结束时，`interaction.object_on_landing_stand` 应为 `true`。改变播放速度会改变接触结果。
 
 <a id="track"></a>
 
@@ -170,6 +184,52 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco \
 
 依次试放松、握拳、内旋、抬拇指和对指。观察手指和掌部是否跟随，终端应出现 `Actuator preview (not sent)`。加 `--interaction` 可以尝试与方块接触。按 Ctrl+C 或关闭窗口退出，再启动下一条命令。
 
+<a id="wrist"></a>
+
+### 让整只机械手跟随右腕
+
+使用第 4 步的标定。开始前看向前方，右手自然放在视野中间，等进入遥操作后再移动。**第一帧有效的遥操作数据设定当前起点**。重新启动可重新定起点，无需重做手指标定。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --follow-wrist \
+  --avp-ip 192.168.8.141 --rate 30 \
+  --mapping-calibration results/mujoco/user01/mapping.json
+```
+
+- `--follow-wrist` 跟随右腕的三维位移和旋转。只要平移就写 `--follow-wrist position`。省略腕部和第一视角选项时基座固定。
+- 默认平移比例为 1。加 `--wrist-scale 0.5` 后，手腕移动 10 厘米对应基座目标移动 5 厘米。旋转角和手指动作不缩放。
+- 先向右、向上、向前各移动少许，再转腕、握拳。失追时保持上个腕部目标，间隔达到 `--tracking-timeout`（默认 0.25 秒）后，恢复的第一帧在保持位置重新对齐，避免突然跳动。
+
+### 从第一视角操作并保存轨迹
+
+`--first-person` 自动启用腕部跟随、接触动力学和工作台。转头或移动头部会改变视角，手腕仍在同一工作台坐标系里运动。保持手不动转头时，手不会跟着相机走。下面的命令只在电脑上显示画面。把示例 IP 换成你的头显地址，文件名每次换新。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --first-person \
+  --avp-ip 192.168.8.141 --rate 30 \
+  --mapping-calibration results/mujoco/user01/mapping.json \
+  --record-session results/mujoco/user01/desk01.npz \
+  --debug-log results/mujoco/user01/desk01.live.jsonl
+```
+
+控制台出现 `Entering mapping loop` 后，先抬腕，向左靠近橙色方块，慢慢握合、提起，移到绿色平台再张开。接触模式会受阻力和重力影响。按 Ctrl+C 一次并等保存结束。`--first-person` 配合 `--record-session` 自动保存有效手部帧对应的头部位姿。只采集输入可直接用[第 6 步](#record)的 `--record-head`。
+
+<a id="avp-video"></a>
+
+### 可选，将第一视角画面回传给 Vision Pro
+
+先完成第 3 步追踪检查。保持 Tracking Streamer 前台运行，使用当前局域网 IP。在第 5 步的第一视角命令上加 `--avp-video` 即可。下面是不用电脑弹窗的原生命令，适合本机的 NVIDIA 显卡和 SSH 终端。
+
+```bash
+MUJOCO_GL=egl python DHandControl/scripts/mh6_teleop_run.py --mujoco --first-person \
+  --avp-ip 192.168.8.141 --rate 30 --avp-video --headless \
+  --mapping-calibration results/mujoco/user01/mapping.json
+```
+
+想在 Ubuntu 桌面同时看窗口时，去掉 `MUJOCO_GL=egl` 和 `--headless`。这条链路通过同一个 `avp_stream` 实例收取骨架、发回 MuJoCo 渲染的 **960×540 单目视频**，目标 30 帧/秒。无需桌面录屏、相机或麦克风。头显需要接收 WebRTC 视频，`AVP video ready` 只说明发送端已启动。退出时看 `avp_video.callback_frames`，为 0 表示 SDK 未请求视频帧。
+
+回传必须显式启用并提供 `--avp-ip`，离线回放不会发送画面。已在 Ubuntu 本机进行 H.264、VP8 收发解码验证。真实头显的显示和局域网时延待实测。
+
 <details>
 <summary>可选流程，首次标定后直接进入仿真并录制</summary>
 
@@ -243,6 +303,22 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
 - 默认按原时间间隔播放一次。`--replay-loop` 循环播放，`--replay-speed 0.5` 以半速查看。变速也会改变仿真时间间隔，比较轨迹时保留原速。
 - `--headless` 适合批量检查。正常结束可见 `Replay teleoperation phase completed.`，汇总 `frames` 应等于输入的 `teleop` 帧数。
 
+### 用录制代替实时输入，离线复现第一视角
+
+以下命令只读文件，不启动头显连接。若使用第 5 步同时录制的轨迹，将 `timed01.npz` 换成 `desk01.npz`。录制时如调整过 `--wrist-scale`、`--follow-wrist position` 或 `--tracking-timeout`，回放时也带上原参数。
+
+```bash
+python DHandControl/scripts/visionpro_session.py info \
+  --input results/mujoco/user01/timed01.npz
+
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --first-person \
+  --replay-session results/mujoco/user01/timed01.npz \
+  --mapping-calibration results/mujoco/user01/mapping.json \
+  --debug-log results/mujoco/user01/timed01.replay.jsonl
+```
+
+未做个人标定时可以暂时去掉 `--mapping-calibration` 和路径，使用仓库示例标定检查手腕和视角。手指动作精度仍应使用个人标定。老 NPZ 已包含腕部位姿，缺少头部字段时会使用固定人眼视角，汇总显示 `fixed_first_person`。包含有效头部数据时显示 `tracked_head`。
+
 <a id="data"></a>
 
 ## 8. 读取轨迹数据
@@ -250,6 +326,8 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
 | 想看什么 | 看哪个文件或字段 |
 | --- | --- |
 | 输入手势和时间 | `take01.npz` 中的 `timestamps`、`phases` 和 `transforms`。每帧 27 个 4×4 变换矩阵，时间单位为秒 |
+| 原始右腕与头部 | 右腕是 `transforms[:, 0]`。录制头部后可读取 `head_transforms` 和 `head_valid`，按有效掩码筛选，位置单位为米 |
+| 整手与视角 | 跟随模式下的 `simulation.wrist_target_m` 和 `simulation.palm_base_m` 分别是腕部目标与仿真基座位置。第一视角另有 `simulation.eye_position_m`、`simulation.eye_quat_wxyz` |
 | 控制器九路位置 | `take01.live.jsonl` 中的 `control.positions`，包含 F1～F5、M1～M4，使用执行器位置单位 |
 | 21 个目标角与实际仿真角 | `simulation.target_qpos_rad` 和 `simulation.qpos_rad`，单位为弧度，顺序见首帧 `simulation.joint_names` |
 | 方块位置与接触 | 接触场景中的 `simulation.object_position_m` 和累计 `simulation.hand_object_contact_samples` |
@@ -297,6 +375,8 @@ PY
 | `No module named avp_stream` | 先用 `conda activate DHand`，检查 `which python`。若仍缺包，在仓库根目录运行 `python -m pip install -r requirements-dhand.txt`，再按[第 3 步](#track)检查导入 |
 | 提示没有显示器 | 用 Ubuntu 桌面终端，或给回放命令加 `--headless` |
 | `Tracking lost` | 保持右手可见并检查网络。默认 250 毫秒没有新有效帧后保持上一目标，恢复时显示 `Tracking recovered` |
+| 只能看见手指动、整手移动很小 | 使用 `--follow-wrist` 或 `--first-person`，通过 `info` 查看腕部移动范围。原来的握拳录制中手腕只移动了几厘米 |
+| 视频没有画面 | 先检查右手追踪和实时 IP，再看 SDK 连接日志及 `callback_frames`。局域网模式下检查电脑与头显能否互访，以及 SDK 的 8888、9999 服务和 WebRTC 媒体连接。详见[回传说明](#avp-video) |
 | 标定提示跨度不足或返回自然位失败 | 动作到位后保持，分开做拇指内旋和抬起。回到最初放松姿态，按[第 4 步](#calibrate)处理 |
 | `no 'teleop' frames` | 选到了只有标定的 NPZ，改用包含正式动作的 `take01.npz` 或 `full.npz` |
 | 手指会动但掌部保持，或接触时角度有差异 | 先查 `palm_held_frames` 和 `palm_hold_reasons`。掌部保护可单独保持 M1～M3。接触模式下关节还会受动力学约束 |

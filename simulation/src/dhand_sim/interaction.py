@@ -9,15 +9,22 @@ import numpy as np
 
 from .control import CommandState, SLIDER_FIELDS
 from .paths import model_path, reference_path, resource_root
+from .workbench import add_moving_base, add_workbench
 
 
 def numbers(values):
     return " ".join(format(float(value), ".15g") for value in values)
 
 
-def scene_xml(config=None, absolute_meshdir=True):
+def scene_xml(config=None, absolute_meshdir=True, *, moving_base=False, first_person=False):
     """Keep native mechanics; add primitive colliders, a support and a free cube."""
     config = config or json.loads((resource_root()/"config/interaction.json").read_text())
+    if first_person:
+        # Leave space for the hand at its origin. The object starts 10 cm
+        # to the left of the original grasp, between the hand and landing pad.
+        config = copy.deepcopy(config)
+        for name in ("object", "support"):
+            config[name]["pos_m"][0] -= .10
     root = ET.parse(model_path()).getroot()
     root.set("model", "metamorphic_hand_contact")
     if absolute_meshdir:
@@ -88,19 +95,26 @@ def scene_xml(config=None, absolute_meshdir=True):
     key = root.find("keyframe/key")
     key.set("qpos", key.get("qpos")+" "+numbers([*obj["pos_m"], 1, 0, 0, 0]))
     key.set("ctrl", numbers(controls))
+    if moving_base or first_person:
+        add_moving_base(root)
+    if first_person:
+        add_workbench(root, config)
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode")
 
 
 class InteractionWorld:
     """Real dynamics: commands drive actuators; joint positions are not reset."""
-    def __init__(self, config=None, *, state_factory=CommandState):
+    def __init__(self, config=None, *, state_factory=CommandState, moving_base=False, first_person=False):
         self.config = copy.deepcopy(config or json.loads((resource_root()/"config/interaction.json").read_text()))
-        self.model = mujoco.MjModel.from_xml_string(scene_xml(self.config))
+        self.model = mujoco.MjModel.from_xml_string(
+            scene_xml(self.config, moving_base=moving_base, first_person=first_person))
         self.data = mujoco.MjData(self.model)
         reference_model = mujoco.MjModel.from_xml_path(str(model_path()))
         self.state = state_factory(reference_model, json.loads(reference_path().read_text()))
         self.object_id = self.model.body("test_object").id
+        self.landing_pair = ({self.model.geom("test_object_geom").id, self.model.geom("landing_stand").id}
+                             if first_person else None)
         self.max_contact_force = 0.
         self.hand_object_contacts_seen = 0
         self.reset()
@@ -147,10 +161,15 @@ class InteractionWorld:
             if self.data.warning[warning].number:
                 raise RuntimeError("MuJoCo reported an unstable interaction state")
 
+    def object_on_landing_stand(self):
+        return self.landing_pair is not None and any(
+            {contact.geom1, contact.geom2} == self.landing_pair for contact in self.data.contact)
+
     def report(self):
         joint_angles = {self.model.joint(i).name: float(np.degrees(self.data.qpos[self.model.jnt_qposadr[i]]))
                         for i in range(self.model.njnt) if self.model.jnt_type[i] == mujoco.mjtJoint.mjJNT_HINGE}
-        return {"mode": "dynamic_contact", "time_s": float(self.data.time),
+        return {**({"object_on_landing_stand": self.object_on_landing_stand()} if self.landing_pair else {}),
+                "mode": "dynamic_contact", "time_s": float(self.data.time),
                 "collision_proxies": len(self.config["collision_geoms"]),
                 "self_collision": self.config["self_collision"], "contacts_now": int(self.data.ncon),
                 "hand_object_contact_samples": self.hand_object_contacts_seen,

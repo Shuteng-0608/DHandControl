@@ -1,25 +1,66 @@
 # MH6 右手遥操作与 MuJoCo 仿真
 
-## 用 Python 启动仿真
+这个分支把 DHandControl 的九路控制目标送进 MuJoCo，驱动 21 个关节。只需在仓库根目录打开一个终端，直接运行 `DHandControl/scripts/mh6_teleop_run.py`。**运行仿真时保留 `--mujoco`，无需连接机械手或串口。**
 
-在这台 Ubuntu 主机上打开终端，进入项目并激活已有的 Python 3.11 环境。每个新终端只需执行一次。
+| 想做什么 | 从哪里开始 |
+| --- | --- |
+| 没有头显，先看示例动作 | [准备环境](#prepare) → [播放示例](#demo) |
+| 第一次使用 Vision Pro | [右手追踪检查](#track) → [分阶段标定](#calibrate) → [实时控制](#live) |
+| 已有自己的标定文件 | [进入头显环境](#track) → [实时控制](#live) 或 [边操作边录制](#record)，不用重新标定 |
+| 已有轨迹，想重放或看关节角 | [检查与回放](#replay) → [读取轨迹数据](#data) |
+| 只想用滑条调角度 | [手动控制与 XML 查看器](simulation/README.md#手动控制和查看模型) |
+
+<a id="prepare"></a>
+
+## 1. 准备环境
+
+### 已配好环境的 Ubuntu 主机
+
+在 Ubuntu 桌面上打开终端。手动控制、离线回放、检查录制和从已有标定录制导出参数都能用现成的 `DHand` 环境。每次新开终端先运行下面三行，确认最后一行输出 `codex/mujoco-teleop`。
 
 ```bash
 cd ~/DHandControl
-source ~/.venvs/dhand-oneway/bin/activate
+conda activate DHand
+git branch --show-current
 ```
 
-### 播放已有录制
+在没有初始化 Conda 的 SSH 会话中，如果找不到 `conda`，先运行 `source ~/miniconda3/etc/profile.d/conda.sh`。本机的 `DHand` 已有 MuJoCo 3.3.7 和 NumPy 2.2.6。**需要连接头显时**，请按[第 3 步](#track)使用带采集库的环境。
 
-运行控制器原本的遥操作程序，加 `--mujoco` 让九路目标驱动仿真手。默认播放 `recordings/teleop_01.npz`，约 30 秒后自动关闭窗口。
+<details>
+<summary>新电脑首次安装（Ubuntu，Python 3.11）</summary>
+
+已有本分支的源码时，直接进入仓库根目录，跳过克隆命令。
+
+```bash
+git clone --branch codex/mujoco-teleop --single-branch https://github.com/Shuteng-0608/DHandControl.git
+cd DHandControl
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-mujoco.txt
+```
+
+要连接 Vision Pro，请再安装采集库。只回放已有录制可以跳过这一步。
+
+```bash
+python -m pip install -r requirements-avp.txt
+python -m pip check
+```
+
+下次在仓库根目录运行 `source .venv/bin/activate` 即可。模型、网格、配置、标定语音和示例录制都在仓库内。
+
+</details>
+
+<a id="demo"></a>
+
+## 2. 用示例检查仿真
+
+先打开关节姿态窗口。默认播放 `recordings/teleop_01.npz`，使用 `recordings/mapping_guided_02.json`，约 30 秒后窗口自动关闭。
 
 ```bash
 python DHandControl/scripts/mh6_teleop_run.py --mujoco
 ```
 
-### 看握拳时手与方块的接触
-
-`--interaction` 打开接触场景，`--replay-session` 选择动作，`--mapping-calibration` 选择人手标定文件。
+再看握拳和方块接触。`--interaction` 打开接触动力学，`--replay-session` 选择动作，`--mapping-calibration` 选择录制该动作时的人手标定。
 
 ```bash
 python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
@@ -27,26 +68,250 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
   --mapping-calibration recordings/mapping_guided_02.json
 ```
 
-### 用 Vision Pro 实时控制
+检查终端末尾的 `MuJoCo summary`。这段握拳示例应有 `frames` 为 599、`joints_moved` 为 21、`bridge_rejected_frames` 为 0、`hardware_enabled` 为 `false`。接触模式下 `interaction.hand_object_contact_samples` 大于 0 表示手碰到了方块。
 
-把示例 IP 换成头显实际地址，首次启动按提示做标定。
+**通过 SSH 运行**时，没有图形桌面可在命令末尾加 `--headless`。回放会跳过等待，仍用录制时间间隔计算运动。在已登录图形桌面的这台 Ubuntu 上，也可以用 `DISPLAY=:0 python DHandControl/scripts/mh6_teleop_run.py --mujoco` 把窗口显示在 Ubuntu 显示器上。
 
-```bash
-python DHandControl/scripts/mh6_teleop_run.py --mujoco --avp-ip 192.168.8.141
-```
+<a id="track"></a>
 
-### 手动调试
+## 3. 连接 Vision Pro 并检查右手
 
-按需任选一行。第一行用 Control 滑条调角度，第二行运行中指接触演示。
+本机的 `DHand` 缺少 `avp_stream`。已有的 `dhand-oneway` 虚拟环境复用了 `DHand` 的 Python 和 MuJoCo，同时提供头显采集库。**在本机使用头显时**，进入仓库后执行以下命令，接下来的标定、实时控制和录制都留在这个终端中。新电脑已在 `.venv` 安装头显依赖时，保持使用 `.venv` 即可。
 
 ```bash
-python simulation/run_simulation.py
-python simulation/run_interaction.py --demo --show-collision
+source ~/.venvs/dhand-oneway/bin/activate
+python -c "import mujoco; from avp_stream import VisionProStreamer; print('MuJoCo', mujoco.__version__, 'AVP OK')"
 ```
 
-SSH 无图形界面时，在命令末尾加 `--headless`。仿真模式与 `--enable-hardware` 互斥，不向真机发送指令。使用仿真时请保持在 `codex/mujoco-teleop` 分支，无需执行下方切换实机分支的步骤。
+1. 让电脑和头显接入能互相访问的网络。在头显打开 Tracking Streamer，允许手部追踪，保持应用运行。
+2. 记下应用显示的 IP。下文 `192.168.8.141` 仅为示例，所有 `--avp-ip` 都填头显当前地址。
+3. 将右手放在头显能看见的位置，慢慢张开、握拳，再移动食指。先做 10 秒采集检查。
 
-[标定、回放、模型查看与环境安装](simulation/README.md) · [移植验证记录](simulation/docs/INTEGRATION.md)
+```bash
+python DHandControl/scripts/visionpro_stream.py --avp-ip 192.168.8.141 --duration 10
+```
+
+看到 `frames` 持续增加，`thumb_tip`、`index_tip` 随手指移动后，等检查程序退出再继续。没有有效帧时先检查应用、权限、IP 和手部遮挡。
+
+<a id="calibrate"></a>
+
+## 4. 首次标定右手
+
+标定把操作者的自然位和动作幅度转换成人手映射参数，不改电机行程。示例把个人数据保存在 Git 忽略的 `results/mujoco/user01/`，程序会自动创建目录。换人或重新标定时，换一个目录名，并在后续命令里同步修改。
+
+### 4.1 启动标定
+
+下面的命令单独做标定。跟随终端文字或语音操作，这一步不打开 MuJoCo 窗口。
+
+```bash
+python DHandControl/scripts/visionpro_session.py record \
+  --avp-ip 192.168.8.141 --mode calibration --rate 30 \
+  --output results/mujoco/user01/calibration.npz \
+  --mapping-output results/mujoco/user01/mapping.json
+```
+
+提示结束后默认有 **3 秒**调整动作。看到“保持姿态，采样中”时停住，普通动作保持 **1.5 秒**，自然位保持 **3 秒**。听到“自然张开”再放松，动作之间有 2 秒回到自然位。动作来不及完成可加 `--calibration-move-seconds 4`，只看文字可加 `--no-calibration-voice`。
+
+| 顺序 | 动作 | 次数 | 怎么做 |
+| --- | --- | ---: | --- |
+| 1 | 自然张开 | 1 | 手指自然放松，记住拇指位置，避免把五指绷直 |
+| 2 | 握拳 | 2 | 每次从放松开始，慢慢握到舒适范围，五指都参与 |
+| 3 | 拇指内旋 | 2 | 拇指沿掌面向掌心转，尽量少抬起 |
+| 4 | 拇指抬离掌面 | 2 | 向掌面外抬起拇指，尽量少沿掌面旋转。这一步单独标定 M4 |
+| 5 | 依次对指 | 每组 1 | 拇指依次与食指、中指、无名指、小指的指尖接近或相碰，每组之间按提示放松 |
+| 6 | 回到自然位 | 1 | 回到第 1 步的姿态，尤其注意五指、拇指旋转和抬起的程度 |
+
+### 4.2 确认成功再使用
+
+终端应显示 `Saved mapping calibration` 和保存的帧数。运行下面的命令，确认输出中出现 `Staged calibration: complete`。中断或失败时也可能保存 NPZ，所以还要看完成状态。
+
+```bash
+python DHandControl/scripts/visionpro_session.py info \
+  --input results/mujoco/user01/calibration.npz
+```
+
+| 文件 | 用途 |
+| --- | --- |
+| `calibration.npz` | 标定阶段的骨架、时间、动作标签和重试记录。单独标定时不含正式动作 |
+| `mapping.json` | 实时控制和回放都用这份个人标定，建议与轨迹一起保留 |
+| `mapping.report.json` | 记录各阶段和自然位复核。检查顶层 `passed` 是否为 `true` |
+
+<details>
+<summary>某阶段失败、只补做返回自然位，或从 NPZ 重新导出标定</summary>
+
+动作幅度不足、保持不稳或有效帧过少时，程序自动重试当前阶段一次。仍失败则停止。若某个动作阶段未通过，请换新目录重新标定。
+
+如果握拳、两种拇指动作和四组对指都已通过，**仅最后返回自然位未通过**，可用下列命令补做。保持最初的放松姿态，原文件会保留。这里假设失败时尚未生成 `mapping.json` 和报告。
+
+```bash
+python DHandControl/scripts/visionpro_session.py record \
+  --avp-ip 192.168.8.141 --mode calibration --rate 30 \
+  --resume-calibration results/mujoco/user01/calibration.npz \
+  --output results/mujoco/user01/calibration_retry.npz \
+  --mapping-output results/mujoco/user01/mapping.json
+```
+
+如果完整标定的 JSON 遗失，可以离线从**通过验证的** NPZ 重新导出。通过补采完成时，把输入换成 `calibration_retry.npz`。导出后用 `mapping_restored.json` 替换后续命令中的 `mapping.json`。
+
+```bash
+python DHandControl/scripts/visionpro_session.py calibrate \
+  --input results/mujoco/user01/calibration.npz \
+  --output results/mujoco/user01/mapping_restored.json
+```
+
+独立标定和导出命令默认拒绝同名输出。详细规则见[分阶段标定和返回检查](docs/mh6_guided_calibration.md)。
+
+</details>
+
+<a id="live"></a>
+
+## 5. 复用标定，实时控制仿真
+
+确认当前终端已按[第 3 步](#track)启用头显采集环境。保持 Tracking Streamer 运行，先以自然位进入画面。使用自己的 `mapping.json` 会跳过标定，直接进入仿真。需要边操作边保存轨迹时，可跳到第 6 步。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco \
+  --avp-ip 192.168.8.141 --rate 30 \
+  --mapping-calibration results/mujoco/user01/mapping.json
+```
+
+依次试放松、握拳、内旋、抬拇指和对指。观察手指和掌部是否跟随，终端应出现 `Actuator preview (not sent)`。加 `--interaction` 可以尝试与方块接触。按 Ctrl+C 或关闭窗口退出，再启动下一条命令。
+
+<details>
+<summary>可选流程，首次标定后直接进入仿真并录制</summary>
+
+完成自然位复核后才会打开窗口。`--save-mapping-calibration` 用于**写入**新标定，`--mapping-calibration` 用于**读取**已有标定。此处单独使用 `user02`，后续复用时也要选它。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco \
+  --avp-ip 192.168.8.141 --rate 30 \
+  --save-mapping-calibration results/mujoco/user02/mapping.json \
+  --record-session results/mujoco/user02/full.npz
+```
+
+这份 `full.npz` 会先保存标定检查点，退出时再保存正式动作。回放时指定同一目录的 `mapping.json`，只播放 `teleop` 阶段。
+
+</details>
+
+<a id="record"></a>
+
+## 6. 录制一条轨迹
+
+### 边操作仿真边记录骨架、控制指令和关节角
+
+以下示例用第 4 步的个人标定。**每次录制先换新文件名**，例如下一次把录制和回放命令中的 `take01` 都改成 `take02`。遥操作入口的同名 NPZ 和 JSONL 可能被覆盖。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
+  --avp-ip 192.168.8.141 --rate 30 \
+  --mapping-calibration results/mujoco/user01/mapping.json \
+  --record-session results/mujoco/user01/take01.npz \
+  --debug-log results/mujoco/user01/take01.live.jsonl
+```
+
+1. 等窗口打开，看到 `Entering mapping loop` 和 `Recording raw hand session to` 后开始动作。`--rate 30` 是目标采样频率，实际帧数取决于追踪和处理速度。
+2. 先放松约一秒，再握拳、保持、张开或完成需要的动作。只看姿态时可去掉 `--interaction`。
+3. 回到自然位，在终端按 **Ctrl+C 一次**。等待 `Saved hand session` 和 `MuJoCo summary` 出现，确认文件路径后再关终端。未收到有效帧时不会生成动作 NPZ。
+
+### 只采集头显骨架，定时录 30 秒
+
+不需要仿真窗口时，用独立录制程序。默认准备 3 秒，看到 `Recording teleop` 后开始，30 秒后自动保存。去掉 `--duration 30` 可改用 Ctrl+C 手动结束。此命令不计算关节角，之后可在回放时加 `--debug-log` 得到仿真轨迹。
+
+```bash
+python DHandControl/scripts/visionpro_session.py record \
+  --avp-ip 192.168.8.141 --mode teleop --rate 30 --duration 30 \
+  --output results/mujoco/user01/timed01.npz
+```
+
+<a id="replay"></a>
+
+## 7. 检查并回放自己的轨迹
+
+回放可直接在 `DHand` 环境执行。先确认 `hands` 为 `right`，`teleop` 的帧数大于 0，`span` 接近预期的动作时长。录制 `timed01.npz` 时把下面的输入文件名换成它。
+
+```bash
+python DHandControl/scripts/visionpro_session.py info \
+  --input results/mujoco/user01/take01.npz
+```
+
+回放不需要头显。保留录制时的标定文件和场景参数，使用独立的回放日志，避免覆盖现场记录。
+
+```bash
+python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
+  --replay-session results/mujoco/user01/take01.npz \
+  --mapping-calibration results/mujoco/user01/mapping.json \
+  --debug-log results/mujoco/user01/take01.replay.jsonl
+```
+
+- 只在 `--avp-ip` 和 `--replay-session` 中选一个。回放时不要带 `--record-session`。
+- 自己的录制应显式提供个人标定。省略时 MuJoCo 回放默认加载仓库的 `recordings/mapping_guided_02.json`。
+- 默认按原时间间隔播放一次。`--replay-loop` 循环播放，`--replay-speed 0.5` 以半速查看。变速也会改变仿真时间间隔，比较轨迹时保留原速。
+- `--headless` 适合批量检查。正常结束可见 `Replay teleoperation phase completed.`，汇总 `frames` 应等于输入的 `teleop` 帧数。
+
+<a id="data"></a>
+
+## 8. 读取轨迹数据
+
+| 想看什么 | 看哪个文件或字段 |
+| --- | --- |
+| 输入手势和时间 | `take01.npz` 中的 `timestamps`、`phases` 和 `transforms`。每帧 27 个 4×4 变换矩阵，时间单位为秒 |
+| 控制器九路位置 | `take01.live.jsonl` 中的 `control.positions`，包含 F1～F5、M1～M4，使用执行器位置单位 |
+| 21 个目标角与实际仿真角 | `simulation.target_qpos_rad` 和 `simulation.qpos_rad`，单位为弧度，顺序见首帧 `simulation.joint_names` |
+| 方块位置与接触 | 接触场景中的 `simulation.object_position_m` 和累计 `simulation.hand_object_contact_samples` |
+| 重新计算的结果 | `take01.replay.jsonl`。回放从骨架重新求解，现场的关节运动以 `take01.live.jsonl` 为准 |
+
+<details>
+<summary>检查日志并把 21 个关节的实际仿真角导出为 CSV</summary>
+
+在仓库根目录运行。下面读取现场日志，首列为仿真时间（秒），其余列为按关节名排列的角度，单位为弧度。如果只录了骨架，可以改读回放日志。
+
+```bash
+python - <<'PY'
+import csv
+import json
+from pathlib import Path
+
+src = Path("results/mujoco/user01/take01.live.jsonl")
+dst = src.with_suffix(".csv")
+with src.open(encoding="utf-8") as inp, dst.open("x", newline="", encoding="utf-8") as out:
+    writer = csv.writer(out)
+    count = 0
+    for line in inp:
+        frame = json.loads(line)
+        sim = frame["simulation"]
+        if count == 0:
+            names = sim["joint_names"]
+            assert len(names) == 21
+            writer.writerow(["time_s", *names])
+        assert len(sim["qpos_rad"]) == len(names)
+        writer.writerow([sim["time_s"], *sim["qpos_rad"]])
+        count += 1
+print(dst, count, "frames")
+PY
+```
+
+示例使用独占创建，已有同名 CSV 时请换文件名。查看输入骨架请保留 NPZ，CSV 只包含仿真关节角和时间。
+
+</details>
+
+## 9. 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 启动后只有文字，还没出现窗口 | 单独标定不会开窗口。首次直接遥操作要先完成标定。另检查是否使用了 `--headless` |
+| `No module named avp_stream` | 本机在 `DHand` 中只能离线使用，按[第 3 步](#track)切换环境后再次检查导入 |
+| 提示没有显示器 | 用 Ubuntu 桌面终端，或给回放命令加 `--headless` |
+| `Tracking lost` | 保持右手可见并检查网络。默认 250 毫秒没有新有效帧后保持上一目标，恢复时显示 `Tracking recovered` |
+| 标定提示跨度不足或返回自然位失败 | 动作到位后保持，分开做拇指内旋和抬起。回到最初放松姿态，按[第 4 步](#calibrate)处理 |
+| `no 'teleop' frames` | 选到了只有标定的 NPZ，改用包含正式动作的 `take01.npz` 或 `full.npz` |
+| 手指会动但掌部保持，或接触时角度有差异 | 先查 `palm_held_frames` 和 `palm_hold_reasons`。掌部保护可单独保持 M1～M3。接触模式下关节还会受动力学约束 |
+
+[手动控制、碰撞显示与关节单位](simulation/README.md) · [标定细节](docs/mh6_guided_calibration.md) · [仿真验收](simulation/docs/INTEGRATION.md) · [控制链路](simulation/docs/ARCHITECTURE.md)
+
+---
+
+<details>
+<summary>原有实机控制流程（仅做仿真请跳过，展开后含切换分支和驱动实物的命令）</summary>
 
 ## 原有控制器和实机操作
 
@@ -193,3 +458,5 @@ python DHandControl/scripts/mh6_teleop_run.py --avp-ip 192.168.8.141 --mapping-c
 - [遥操作主入口](DHandControl/scripts/mh6_teleop_run.py) · [AVP 录制与标定](DHandControl/scripts/visionpro_session.py) · [九路位置保护](DHandControl/scripts/mh6_actuator_preview.py)
 - [向内工作空间与固定 plus 分支](docs/mh6_inward_workspace.md) · [原子通信比较](docs/mh6_atomic_transport.md) · [独立反馈读取](docs/mh6_feedback_io.md)
 - [历史实验、Solver 统计与录制示例](docs/mh6_historical_examples.md)保留早期分支的复现说明。新电脑按本页安装即可。
+
+</details>

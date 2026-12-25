@@ -1,10 +1,12 @@
 # 用 Python 运行 DHandControl 的 MuJoCo 仿真
 
-在已配置的 Ubuntu 主机上，每次打开新终端先运行这两行。第一次在其他机器上使用请先看[环境和测试](#环境和测试)。
+第一次使用头显时请按仓库首页的[启动检查](../README.md#track)、[标定步骤](../README.md#calibrate)、[轨迹录制](../README.md#record)和[回放检查](../README.md#replay)操作。这里集中说明各个 Python 入口和仿真参数。
+
+在已配置的 Ubuntu 主机上，离线仿真和回放直接使用 Conda 环境 `DHand`。第一次在其他机器上使用请先看[环境和测试](#环境和测试)。
 
 ```bash
 cd ~/DHandControl
-source ~/.venvs/dhand-oneway/bin/activate
+conda activate DHand
 ```
 
 下面的路径都从仓库根目录开始。模型、21 个 OBJ 网格、输入示例和仿真代码均在仓库内。离线回放无需头显、串口、ROS 或原来的仿真目录。
@@ -40,21 +42,29 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --headless
 
 ## Vision Pro 实时控制
 
-在头显中启动 Tracking Streamer，确保电脑与头显网络互通。把示例地址替换成头显实际 IP。`--avp-ip` 和 `--replay-session` 只能选一个。
+本机的 `DHand` 已具备离线仿真依赖。实时右手采集还需要 `avp_stream`，在同一个终端中启用已配置的虚拟环境。
+
+```bash
+source ~/.venvs/dhand-oneway/bin/activate
+python -c "import mujoco; from avp_stream import VisionProStreamer; print('MuJoCo', mujoco.__version__, 'AVP OK')"
+```
+
+在头显中启动 Tracking Streamer，确保电脑与头显网络互通。以下是首页第 5 步的直接标定方式。若按首页第 4 步单独标定过，直接用第二条命令，并把 `user02` 换成 `user01`。把示例地址替换成头显实际 IP。`--avp-ip` 和 `--replay-session` 只能选一个。
 
 ```bash
 # 首次按提示分阶段标定，保存个人标定后进入仿真
 python DHandControl/scripts/mh6_teleop_run.py --mujoco \
   --avp-ip 192.168.8.141 \
-  --save-mapping-calibration results/mapping_local.json
+  --save-mapping-calibration results/mujoco/user02/mapping.json \
+  --record-session results/mujoco/user02/full.npz
 
 # 下次读取个人标定，直接进入方块接触场景
 python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction \
   --avp-ip 192.168.8.141 \
-  --mapping-calibration results/mapping_local.json
+  --mapping-calibration results/mujoco/user02/mapping.json
 ```
 
-按提示完成自然位、握拳、拇指掌内转动、拇指抬离掌面、四组对指和自然位复核。可用 `--no-calibration-voice` 只看文字。使用 `--rate 30` 等参数设置目标采样率，`--record-session results/live_01.npz` 可另存输入。保存标定或录制时请用新文件名。示例标定来自既有 v3 录制，建议实时用自己的 v4 分阶段标定。
+按提示完成自然位、握拳、拇指掌内转动、拇指抬离掌面、四组对指和自然位复核。可用 `--no-calibration-voice` 只看文字。使用 `--rate 30` 等参数设置目标采样率，`--record-session results/mujoco/user02/take01.npz` 可另存输入。保存标定或录制时请用新文件名。按 Ctrl+C 退出后检查终端的保存提示。示例标定来自既有 v3 录制，建议实时用自己的 v4 分阶段标定。
 
 实时输入按本机接收时间检查新鲜度。重复读取 SDK 的同一包不会增加标定样本或触发控制。默认 250 ms 后显示失追并保持上一条目标，恢复后沿用原滤波与跳变限制。接触模式仍在上一目标下积分。设备持续发送内容相同的新包与静止手势无法仅凭坐标区分。
 
@@ -116,7 +126,7 @@ python DHandControl/scripts/mh6_teleop_run.py --mujoco --interaction --headless 
 
 ## 环境和测试
 
-当前 Ubuntu 主机已配置环境，直接使用页首两行命令即可。在新机器上，先进入仓库根目录并创建独立环境。
+这台 Ubuntu 主机离线使用页首的 `DHand` 环境即可。新机器先进入仓库根目录并创建独立环境。
 
 ```bash
 python3.11 -m venv .venv
@@ -132,6 +142,7 @@ python -m unittest discover -s simulation/tests
 本机完整测试使用 `~/.venvs/dhand-oneway/bin/python`，该环境还提供控制器离线测试需要的 SciPy、串口协议库等。原有硬件固件单元测试需 g++，在本机离线使用模拟驱动执行。
 
 ```bash
+source ~/.venvs/dhand-oneway/bin/activate
 python -m unittest discover -s DHandControl/tests
 python -m unittest discover -s simulation/tests
 ```
